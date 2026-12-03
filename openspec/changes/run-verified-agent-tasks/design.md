@@ -4,6 +4,12 @@ The ticket feature is the common example for the baseline, offline inspection, g
 
 ## Decisions
 
+The target run infrastructure supplies the platform support matrix, durable
+run state, budget accounting, secret resolution and release evaluation
+contract. This change owns the standalone verifier and candidate lifecycle
+implementation against those contracts.
+[Target architecture](../define-target-framework-architecture/design.md)
+
 ### Run and verify independently
 
 Resolve a Harpy Spec manifest against the reviewed task baseline. Give the agent project inspection output and scenario descriptions assembled from that revision. Start one candidate from an explicit base. A separate filesystem workspace protects existing edits. Process isolation controls access to host files, subprocesses, and network destinations. Fail preparation if the selected platform cannot enforce its required isolation profile. Keep candidate execution and test fixtures in disposable environments.

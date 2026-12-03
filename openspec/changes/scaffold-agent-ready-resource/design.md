@@ -28,6 +28,10 @@ These observations establish useful product patterns. They do not establish the 
 
 ## Delivery sequence
 
+The target architecture records hard prerequisites and merge gates for these
+changes, including the approval gate for write-capable MCP tools.
+[Merge dependency map](../define-target-framework-architecture/design.md#dependencies-and-merge-gates)
+
 1. Record the benchmark baseline and agree on acceptance tests for the ticket fixture before changing the CLI. Map the fixture scenarios to checks through `define-harpy-spec`.
 2. Establish the shared metadata contract in `inspect-project-for-agents` and independent verification in `run-verified-agent-tasks`. Build the first resource scaffold on the same contract and use the harness to compare the workflow with the baseline.
 3. Use pilot results to prioritize `inspect-existing-postgresql-schema`, `receive-verifiable-webhooks`, and `generate-resource-edit-views`. Each can be evaluated separately once the ticket fixture is in place.

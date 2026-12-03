@@ -6,8 +6,9 @@ A Harpy application can expose a business operation over HTTP, but an MCP client
 
 ## What Changes
 
-- Add an opt-in server integration for MCP Streamable HTTP and start with explicitly registered read-only tools.
-- Validate tool arguments and results against schemas and resolve a trusted principal before applying per-tool and per-resource policy.
+- Add an opt-in server integration for MCP Streamable HTTP. Start with explicitly registered read-only tools, and add authorized resources and prompts as separately advertised capabilities.
+- Require the MCP OAuth resource server profile for remote deployment and resolve a verified principal before applying per-entry and per-object policy.
+- Project tool arguments and results from the shared Harpy operation schemas. Keep discovery metadata in a reviewed, immutable registry and treat content returned to the client as untrusted data.
 - Apply bounded request size, call rate, execution concurrency, and result size. Emit audit events without credentials or payloads.
 - Provide a runnable sample using synthetic data and verify it with independent MCP clients.
 
@@ -23,4 +24,9 @@ None.
 
 ## Impact
 
-The integration can be packaged separately so regular Harpy HTTP apps keep their existing dependencies. The first iteration targets MCP protocol revision `2026-07-28`. Its compatibility commitment will follow the conformance and interoperability results for the selected Dart SDK.
+The integration can be packaged separately so regular Harpy HTTP apps keep their existing dependencies. The first iteration targets the released MCP protocol revision `2026-07-28`. Advertise only the combinations of revision, transport, authorization mode, and capabilities proved by conformance and independent-client tests. [Official release](https://blog.modelcontextprotocol.io/posts/2026-07-28/)
+
+## Dependencies
+
+- Read-only runtime MCP depends on the shared schema, error, and principal contracts in [the target framework architecture](../define-target-framework-architecture/design.md) and the authorized read operation from `scaffold-agent-ready-resource`.
+- Publishing write tools additionally depends on `support-approved-agent-actions`, including approval, idempotency, and outcome evidence.

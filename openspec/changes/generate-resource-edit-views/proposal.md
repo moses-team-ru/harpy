@@ -23,3 +23,10 @@ None.
 ## Impact
 
 Affects the resource generator and example application. The generated browser form requires authenticated browser identity and protection against cross-site form submissions. End-user features such as custom layouts and a visual editor remain separate.
+
+## Dependencies
+
+The read-only scaffold supplies the resource conventions. This change ships
+after the shared operation contract and browser identity/form contracts.
+Attachment fields additionally need the staging and durable processing
+contract. [Target architecture](../define-target-framework-architecture/design.md)

@@ -1,5 +1,12 @@
 # Support Approved Agent Actions
 
+## Dependencies
+
+Approved actions depend on the shared application operation contract and
+durable execution. Inbound approval and recovery tests gate write-capable
+MCP tool registration. Read-only MCP can ship independently.
+[Target architecture](../define-target-framework-architecture/design.md)
+
 ## Why
 
 Agent retries can duplicate side effects, and access to a tool does not establish consent for a specific sensitive action. Applications need a common way to authorize, approve, and audit operations that produce side effects.
