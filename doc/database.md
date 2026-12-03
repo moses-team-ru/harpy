@@ -1,26 +1,53 @@
 # Database System
 
-Harpy includes a comprehensive database and ORM system that provides a unified interface across multiple database engines. The system is designed for production use with features like connection pooling, transactions, migrations, and type-safe query building.
+Harpy provides database connections, an ORM, and schema migrations. The public database manager currently connects to SQLite.
+
+
+## Terminal database inspector
+
+Open **Database** in the terminal workspace. Use the arrow keys and Enter
+or click an entry to inspect it.
+
+- **Open SQLite file…** accepts an absolute path or a path relative to the
+  project, including a file outside the workspace. The file must already
+  exist. SQLite files in the workspace also appear automatically.
+- **Connect PostgreSQL…** accepts the name of an environment variable that
+  holds the connection URI. Export the variable before launching Harpy,
+  then enter `/connect postgres HARPY_DATABASE_URL` or choose the connection
+  action in the pane. The URI format is
+  `postgresql://user@host:5432/database?sslmode=verify-full`. Use
+  `sslmode=disable` for a development server on loopback when required.
+  Supply any credentials through your environment or secret manager.
+- Harpy keeps successful connection references per workspace. It stores
+  SQLite paths and PostgreSQL environment variable names. Use
+  `/forget-db <path|ENV>` to remove a reference.
+
+Each PostgreSQL inspection queries visible tables and views in a read-only
+transaction with a five-second connection and query timeout. SQLite uses a
+read-only handle and shows table and view names and Harpy migration versions.
+Use a database account with only the privileges needed to inspect the schema.
 
 ## 🎯 Overview
 
 ### Supported Databases
 
-| Database | Status | Features | Production Ready |
-|----------|--------|----------|------------------|
-| **SQLite** | ✅ Complete | Full SQL, Transactions, Migrations, File/Memory | ✅ Yes |
-| **PostgreSQL** | ✅ Complete | Advanced SQL, JSON, Arrays, Full-text search | ✅ Yes |
-| **MySQL** | ✅ Complete | Standard SQL, Stored procedures, Multi-database | ✅ Yes |
-| **MongoDB** | ✅ Complete | Document queries, Aggregation pipeline, GridFS | ✅ Yes |
-| **Redis** | ⚠️ Stub | Basic key-value operations, Transactions (MULTI/EXEC) | ❌ Development needed |
+| Database | Availability through `Database.connect` |
+|----------|-----------------------------------------|
+| SQLite | File and in-memory connections |
+| PostgreSQL | Placeholder |
+| MySQL | Placeholder |
+| MongoDB | Placeholder |
+| Redis | Placeholder |
+
+The PostgreSQL, MySQL, MongoDB, and Redis entries in the public database manager
+raise `UnimplementedError`. Adapter source files exist under
+`lib/src/database/adapters/` and are internal to the package.
 
 ### Key Features
 
-- 🔗 **Unified Interface** - Same API across all database adapters
 - 🏗️ **ORM System** - Active Record and Repository patterns
 - 🔄 **Migrations** - Database schema version control
 - 🛡️ **ACID Transactions** - Full transaction support with rollback
-- 🏊 **Connection Pooling** - Efficient connection management
 - 🔒 **Security First** - Built-in SQL injection prevention
 - 📊 **Query Builder** - Type-safe, fluent query construction
 - 🧪 **Testing Support** - In-memory databases for testing
@@ -40,7 +67,7 @@ void main() async {
   });
 
   // Create table
-  await db.execute('''
+  await db.query('''
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -50,13 +77,13 @@ void main() async {
   ''');
 
   // Insert data
-  await db.execute(
+  await db.query(
     'INSERT INTO users (name, email) VALUES (?, ?)',
     ['John Doe', 'john@example.com']
   );
 
   // Query data
-  final result = await db.execute('SELECT * FROM users');
+  final result = await db.query('SELECT * FROM users');
   for (final row in result.rows) {
     print('User: ${row['name']} (${row['email']})');
   }
@@ -71,21 +98,13 @@ void main() async {
 import 'package:harpy/harpy.dart';
 
 void main() async {
-  final app = Harpy(config: Configuration.fromMap({
-    'database': {
-      'type': 'postgresql',
-      'host': 'localhost',
-      'port': 5432,
-      'database': 'myapp',
-      'username': 'user',
-      'password': 'password',
-    }
-  }));
+  final app = Harpy();
+  await app.connectToDatabase({'type': 'sqlite', 'path': ':memory:'});
+  final db = app.database!;
 
-  // Database is automatically available in handlers
-  app.get('/users', (req, res) async {
-    final result = await req.database.execute('SELECT * FROM users');
-    return res.json({'users': result.rows});
+  app.get('/health', (req, res) async {
+    final result = await db.query('SELECT 1 AS ready');
+    return res.json(result.rows.single);
   });
 
   await app.listen(port: 3000);
@@ -197,66 +216,32 @@ final users = await userRepo.findByEmail('john@example.com');
 
 ## 🔄 Database Migrations
 
-### Creating Migrations
+### Applying and Rolling Back Migrations
+
+SQLite commits each migration's schema changes and history entry together.
+Apply and rollback callbacks should issue database statements through the
+provided `SchemaBuilder`. Operations on other connections and external
+systems are outside the transaction. Coordinate access to a database when
+running migrations from multiple processes.
 
 ```dart
-class CreateUsersTable extends Migration {
-  @override
-  Future<void> up() async {
-    await createTable('users', (table) {
-      table.id();
-      table.string('name', nullable: false);
-      table.string('email', nullable: false);
-      table.boolean('active', defaultValue: true);
-      table.timestamps();
-      
-      // Constraints
-      table.unique(['email']);
-      table.index(['name']);
-    });
-  }
+final database = await Database.connect({'type': 'sqlite', 'path': 'app.db'});
+try {
+  final manager = MigrationManager(database.connection)
+    ..addMigration(Migration(
+      version: '001',
+      description: 'Create users table',
+      up: (schema) => schema.createTable('users', (table) {
+        table.id();
+        table.string('name', nullable: false);
+      }),
+      down: (schema) => schema.dropTable('users'),
+    ));
 
-  @override
-  Future<void> down() async {
-    await dropTable('users');
-  }
-}
-
-class AddProfileToUsers extends Migration {
-  @override
-  Future<void> up() async {
-    await alterTable('users', (table) {
-      table.json('profile');
-      table.string('phone');
-    });
-  }
-
-  @override
-  Future<void> down() async {
-    await alterTable('users', (table) {
-      table.dropColumn('profile');
-      table.dropColumn('phone');
-    });
-  }
-}
-```
-
-### Running Migrations
-
-```dart
-void main() async {
-  final migrator = Migrator(database);
-  
-  // Add migrations
-  migrator.addMigration(CreateUsersTable());
-  migrator.addMigration(AddProfileToUsers());
-  
-  // Run migrations
-  await migrator.migrate();
-  
-  // Rollback if needed
-  await migrator.rollback(); // Rolls back last migration
-  await migrator.rollback(steps: 2); // Rolls back 2 migrations
+  await manager.migrate();
+  // To reverse the most recently applied migration, call manager.rollback().
+} finally {
+  await database.close();
 }
 ```
 
@@ -385,142 +370,19 @@ final sqlite = await SqliteAdapter.create({
 
 **Documentation:** [sqlite_adapter.md](sqlite_adapter.md)
 
-### PostgreSQL Adapter
-
-**Status:** ✅ Production Ready
-
-```dart
-final postgres = await PostgresqlAdapter.create({
-  'host': 'localhost',
-  'port': 5432,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-  'sslMode': 'prefer',
-  'poolSize': 10,
-});
-
-// Advanced features:
-// - JSON/JSONB support
-// - Arrays and custom types
-// - Full-text search
-// - Stored procedures
-// - Connection pooling
-```
-
-**Documentation:** [postgresql_adapter.md](postgresql_adapter.md)
-
-### MySQL Adapter
-
-**Status:** ✅ Production Ready
-
-```dart
-final mysql = await MysqlAdapter.create({
-  'host': 'localhost',
-  'port': 3306,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-  'charset': 'utf8mb4',
-  'poolSize': 5,
-});
-
-// Features:
-// - Standard SQL support
-// - Stored procedures
-// - Multiple databases
-// - Prepared statements
-// - Connection pooling
-```
-
-**Documentation:** [mysql_adapter.md](mysql_adapter.md)
-
-### MongoDB Adapter
-
-**Status:** ✅ Production Ready
-
-```dart
-final mongo = await MongodbAdapter.create({
-  'host': 'localhost',
-  'port': 27017,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-});
-
-// Document operations:
-await mongo.execute('INSERT', ['users'], {
-  'name': 'John Doe',
-  'email': 'john@example.com',
-  'profile': {
-    'age': 30,
-    'interests': ['coding', 'music']
-  }
-});
-
-// Aggregation pipeline
-final result = await mongo.execute('AGGREGATE', ['users'], [
-  {'\$match': {'age': {'\$gte': 18}}},
-  {'\$group': {'_id': '\$city', 'count': {'\$sum': 1}}},
-  {'\$sort': {'count': -1}}
-]);
-```
-
-**Documentation:** [mongodb_adapter.md](mongodb_adapter.md)
-
-### Redis Adapter
-
-**Status:** ⚠️ Stub Implementation
-
-```dart
-final redis = await RedisAdapter.create({
-  'host': 'localhost',
-  'port': 6379,
-  'database': 0,
-});
-
-// Current implementation is a stub for demonstration
-// Full Redis implementation is planned for future releases
-```
-
-**Documentation:** [redis_adapter.md](redis_adapter.md)
-
-## 🏊 Connection Pooling
-
-### Configuration
-
-```dart
-final db = await Database.connect({
-  'type': 'postgresql',
-  'host': 'localhost',
-  'poolSize': 10,        // Maximum concurrent connections
-  'poolTimeout': 30,     // Connection timeout in seconds
-  'maxLifetime': 3600,   // Maximum connection lifetime
-});
-```
-
-### Pool Monitoring
-
-```dart
-final poolInfo = await database.getPoolInfo();
-print('Active connections: ${poolInfo['active']}');
-print('Idle connections: ${poolInfo['idle']}');
-print('Total connections: ${poolInfo['total']}');
-```
-
 ## 🔒 Security Features
 
 ### SQL Injection Prevention
 
 ```dart
 // ✅ Safe - uses parameterized queries
-await db.execute(
+await db.query(
   'SELECT * FROM users WHERE email = ? AND status = ?',
   [userEmail, 'active']
 );
 
 // ❌ Dangerous - vulnerable to SQL injection
-await db.execute(
+await db.query(
   "SELECT * FROM users WHERE email = '$userEmail'"
 );
 ```
@@ -546,20 +408,6 @@ class User extends Model {
     return errors;
   }
 }
-```
-
-### Connection Security
-
-```dart
-// PostgreSQL with SSL
-final db = await Database.connect({
-  'type': 'postgresql',
-  'host': 'secure-db.example.com',
-  'sslMode': 'require',
-  'sslCert': '/path/to/client-cert.pem',
-  'sslKey': '/path/to/client-key.pem',
-  'sslRootCert': '/path/to/ca-cert.pem',
-});
 ```
 
 ## 🧪 Testing
@@ -596,38 +444,25 @@ class DatabaseTestHelper {
   }
   
   static Future<void> seedTestData(DatabaseConnection db) async {
-    await db.execute(
+    await db.query(
       'INSERT INTO users (name, email) VALUES (?, ?)',
       ['Test User', 'test@example.com']
     );
   }
   
   static Future<void> clearTestData(DatabaseConnection db) async {
-    await db.execute('DELETE FROM users');
+    await db.query('DELETE FROM users');
   }
 }
 ```
 
 ## 📈 Performance Optimization
 
-### Connection Pooling
-
-```dart
-// Optimal pool size = number of CPU cores * 2
-final poolSize = Platform.numberOfProcessors * 2;
-
-final db = await Database.connect({
-  'type': 'postgresql',
-  'poolSize': poolSize,
-  'poolTimeout': 10,
-});
-```
-
 ### Query Optimization
 
 ```dart
 // Use indexes
-await db.execute('CREATE INDEX idx_users_email ON users(email)');
+await db.query('CREATE INDEX idx_users_email ON users(email)');
 
 // Limit results
 final users = await query<User>()
@@ -635,10 +470,8 @@ final users = await query<User>()
   .limit(100)
   .get();
 
-// Use prepared statements (automatic with parameters)
-final stmt = await db.prepare('SELECT * FROM users WHERE city = ?');
-final result1 = await stmt.execute(['New York']);
-final result2 = await stmt.execute(['London']);
+// Bind query values
+final result = await db.query('SELECT * FROM users WHERE city = ?', ['London']);
 ```
 
 ### Caching
@@ -669,7 +502,7 @@ class CachedUserRepository extends UserRepository {
 
 ```dart
 try {
-  await db.execute('INVALID SQL');
+  await db.query('INVALID SQL');
 } on QueryException catch (e) {
   print('Query failed: ${e.message}');
   print('Details: ${e.details}');

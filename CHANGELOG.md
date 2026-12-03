@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.0.0]
+
+### Added
+
+- Supplied Harpy artwork for interactive CLI startup, with compact artwork
+  and wordmark fallbacks based on terminal size.
+- A full-screen terminal workspace with project switching, file previews,
+  Git status and diffs, and read-only SQLite and PostgreSQL schema inspection.
+- Mouse navigation, a searchable command palette, local agent selection, and
+  a persistent Kanban board per project.
+- One Project view with clearly separated workspace and file navigation.
+- Local mode and `harpy verify` for running Dart analysis and tests directly.
+- Codex sessions with a separate Git checkout, cancellation, and an activity
+  indicator while waiting for a reply.
+- Persistent workspace settings for the selected agent, registered projects,
+  inspector selection, and database references.
+
+## [0.1.4]
+
+### Added
+
+- Baseline OpenSpec requirements for the framework and its CLI.
+
+### Changed
+
+- Custom Bearer validators now return explicit Boolean approval. Basic Auth
+  requires a configured `basicValidator`.
+- `Harpy.serve()` participates in the application lifecycle and is closed by
+  `Harpy.close()`.
+
+### Fixed
+
+- Header logs redact authorization and cookie credentials.
+- Middleware registered on routers executes for matched routes, including
+  mounted child routes.
+- SQLite migrations commit schema changes and migration history together.
+- The CLI version and scaffold dependency agree with the package version.
+  Generated `serve` commands return the application's exit status.
+- Tasks can run again after `Task.execute()` throws synchronously. The error
+  is delivered through the future returned by `Task.run()`.
+
 ## [0.1.3] - 2025-10-23
 
 ### Added - Major ORM Enhancement Release 🚀

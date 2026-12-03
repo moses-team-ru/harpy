@@ -5,7 +5,7 @@ Harpy's middleware system provides a powerful way to add cross-cutting functiona
 ## 🎯 Overview
 
 Middleware in Harpy allows you to:
-- **Authenticate requests** - JWT, Basic Auth, API keys
+- **Authenticate requests** - JWT or a custom Bearer token validator
 - **Log requests and responses** - Comprehensive logging
 - **Handle CORS** - Cross-origin resource sharing
 - **Validate input** - Request validation and sanitization  
@@ -45,38 +45,20 @@ app.enableCors(
 ### Authentication Middleware
 
 ```dart
-// JWT Authentication
 app.enableAuth(
   jwtSecret: 'your-secret-key',
   excludePaths: ['/login', '/register', '/health'],
-  algorithm: 'HS256',
-);
-
-// Custom JWT configuration
-app.enableAuth(
-  jwtSecret: 'your-secret',
-  issuer: 'myapp.com',
-  audience: 'api.myapp.com',
-  expiresIn: Duration(hours: 24),
-  refreshExpiresIn: Duration(days: 30),
-);
-
-// Basic Authentication
-app.enableBasicAuth(
-  realm: 'Admin Panel',
-  validator: (username, password) async {
-    return await validateCredentials(username, password);
-  },
-);
-
-// API Key Authentication
-app.enableApiKeyAuth(
-  header: 'X-API-Key',
-  validator: (apiKey) async {
-    return await validateApiKey(apiKey);
-  },
 );
 ```
+
+The built-in JWT validator uses HS256. A custom Bearer validator takes
+precedence and returns a Boolean. Update older callbacks that signaled success
+by completing without a value to return `true` after validation and `false`
+on rejection.
+
+To enable HTTP Basic Authentication, pass `basicValidator` backed by your
+credential store. When header logging is enabled, the logger redacts
+`Authorization`, `Proxy-Authorization`, and `Cookie` values.
 
 ### Logging Middleware
 

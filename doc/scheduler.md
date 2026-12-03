@@ -283,6 +283,9 @@ app.addTask(DataArchiveTask(db));
 
 ### Error Handling
 
+When calling `Task.run()` directly, await its returned future to handle
+execution errors. After the future completes, the task can run again.
+
 Tasks should handle errors gracefully:
 
 ```dart

@@ -213,6 +213,11 @@ app.mount('/admin', adminRouter);
 
 ### Router Middleware
 
+Use `Router.use` to wrap the router's matched routes. Application middleware
+runs first, followed by middleware on the parent router and mounted routers
+in registration order. A mount captures the child middleware and routes when
+called. Requests with no matching route return HTTP 404.
+
 ```dart
 // Create router with middleware
 final protectedRouter = Router();
@@ -233,22 +238,16 @@ app.mount('/protected', protectedRouter);
 
 ### Route-specific Middleware
 
-```dart
-// Middleware for a single route
-app.get('/admin/dashboard',
-  [authMiddleware(), adminMiddleware()],
-  dashboardHandler
-);
+For a single route, register it on a router that has the required middleware
+and mount that router under the desired prefix.
 
-// Multiple middleware functions
-app.post('/api/upload',
-  [
-    authMiddleware(),
-    rateLimitMiddleware(limit: 10),
-    fileSizeMiddleware(maxSize: '10MB'),
-  ],
-  uploadHandler
-);
+```dart
+final dashboard = Router()
+  ..use(authMiddleware())
+  ..use(adminMiddleware())
+  ..get('/dashboard', dashboardHandler);
+
+app.mount('/admin', dashboard);
 ```
 
 ### Conditional Middleware

@@ -1,12 +1,16 @@
 #!/usr/bin/env dart
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:harpy/src/cli/project_cli_generator.dart';
+import 'package:harpy/src/cli/workspace/local_verification.dart';
+import 'package:harpy/src/cli/workspace/terminal_workspace.dart';
 import 'package:talker/talker.dart';
 
-const String version = 'Harpy CLI v0.1.2+1';
-const String frameworkVersion = 'Harpy Framework v0.1.2';
+const String packageVersion = '1.0.0';
+const String version = 'Harpy CLI v$packageVersion';
+const String frameworkVersion = 'Harpy Framework v$packageVersion';
 
 final Talker talker = Talker(
   settings: TalkerSettings(titles: {
@@ -17,7 +21,14 @@ final Talker talker = Talker(
 
 void main(List<String> arguments) async {
   if (arguments.isEmpty) {
-    printUsage();
+    if (stdin.hasTerminal &&
+        stdout.hasTerminal &&
+        Platform.environment['TERM'] != 'dumb') {
+      await runTerminalWorkspace(
+          root: Directory.current.path, version: packageVersion);
+    } else {
+      printUsage();
+    }
     return;
   }
 
@@ -27,6 +38,32 @@ void main(List<String> arguments) async {
   switch (command) {
     case 'create':
       await createProject(arguments.skip(1).toList());
+      break;
+    case 'verify':
+      if (arguments.length > 2 ||
+          (arguments.length == 2 && arguments[1] != '--json')) {
+        stderr.writeln('Usage: harpy verify [--json]');
+        exitCode = 64;
+        break;
+      }
+      final checks = await LocalVerification(Directory.current.path).run();
+      final passed = localChecksPassed(checks);
+      if (arguments.length == 2) {
+        stdout.writeln(jsonEncode({
+          'passed': passed,
+          'checks': [
+            for (final check in checks)
+              {
+                'command': check.command,
+                'exitCode': check.exitCode,
+                'output': check.output,
+              },
+          ],
+        }));
+      } else {
+        stdout.writeln(formatLocalChecks(checks));
+      }
+      if (!passed) exitCode = 1;
       break;
     case 'version':
       printVersion();
@@ -49,6 +86,7 @@ Usage:
 
 Available commands:
   create <project_name>  Create a new Harpy project with local CLI
+  verify [--json]       Run local analysis and tests
   version               Show Harpy framework version
   help                  Show this help message
 
@@ -97,7 +135,7 @@ environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
-  harpy: ^0.1.2+1
+  harpy: ^$packageVersion
 
 dev_dependencies:
   lints: ^3.0.0
@@ -111,7 +149,7 @@ dev_dependencies:
 import 'package:harpy/harpy.dart';
 
 void main() async {
-  final app = Harpy();
+  final app = Harpy(config: Configuration.fromMap({'port': 3000}));
   
   // Enable CORS and logging
   app.enableCors();
@@ -130,7 +168,7 @@ void main() async {
   });
   
   // Start server
-  await app.listen(port: 3000);
+  await app.serve();
 }
 ''';
 

@@ -157,39 +157,23 @@ void startHttpsServer() async {
 
 ### Graceful Shutdown
 
+Both `Harpy.listen` and `Harpy.serve` start a server managed by the application.
+Use `app.close()` to stop it and release the application's scheduler and database.
+One server can be starting or running per Harpy instance. Use `serve(port: 0)`
+when you need the bound `HttpServer` and an automatically assigned port.
+
 ```dart
 import 'dart:io';
 
-void main() async {
-  final app = Harpy();
-  setupRoutes(app);
-  
-  late HarpyServer server;
-  
-  // Start server
-  server = await app.listen(port: 3000);
-  print('🚀 Server running on port 3000');
-  
-  // Handle shutdown signals
-  ProcessSignal.sigint.watch().listen((_) async {
-    print('📥 Received SIGINT, shutting down gracefully...');
-    
-    // Stop accepting new connections
-    await server.close();
-    
-    // Close database connections
-    await closeDatabaseConnections();
-    
-    // Other cleanup tasks
-    await cleanup();
-    
-    print('✅ Server shut down gracefully');
-    exit(0);
-  });
-  
+import 'package:harpy/harpy.dart';
+
+Future<void> main() async {
+  final app = Harpy()
+    ..get('/health', (request, response) => response.ok({'status': 'ok'}));
+  await app.listen(port: 3000);
+
   ProcessSignal.sigterm.watch().listen((_) async {
-    print('📥 Received SIGTERM, shutting down...');
-    await server.close();
+    await app.close();
     exit(0);
   });
 }
@@ -337,26 +321,13 @@ void setupPerformanceMonitoring(Harpy app) {
 
 ## 🏗️ Advanced Server Configuration
 
-### Connection Limits
+### HTTP Server Options
+
+Use `serve` to configure properties on the underlying `HttpServer`.
 
 ```dart
-void main() async {
-  final app = Harpy();
-  setupRoutes(app);
-  
-  // Configure server with connection limits
-  final server = await app.listen(
-    port: 3000,
-    backlog: 128,        // Connection backlog
-    shared: false,       // Don't share port
-  );
-  
-  // Set connection limits (if using custom HttpServer)
-  // server.defaultResponseHeaders.set('Connection', 'keep-alive');
-  // server.idleTimeout = Duration(seconds: 30);
-  
-  print('🚀 Server running with connection limits');
-}
+final server = await app.serve(port: 3000);
+server.idleTimeout = const Duration(seconds: 30);
 ```
 
 ### Request Size Limits
@@ -596,18 +567,17 @@ import 'package:http/http.dart' as http;
 void main() {
   group('Server Tests', () {
     late Harpy app;
-    late HarpyServer server;
     late String baseUrl;
     
     setUp(() async {
       app = createTestApp();
-      server = await app.listen(port: 0); // Use random port
+      final server = await app.serve(port: 0);
       final port = server.port;
       baseUrl = 'http://localhost:$port';
     });
     
     tearDown(() async {
-      await server.close();
+      await app.close();
     });
     
     test('should respond to health check', () async {
@@ -622,9 +592,9 @@ void main() {
     
     test('should handle graceful shutdown', () async {
       // Test that server closes cleanly
-      expect(server.isRunning, isTrue);
-      await server.close();
-      expect(server.isRunning, isFalse);
+      expect(app.isRunning, isTrue);
+      await app.close();
+      expect(app.isRunning, isFalse);
     });
   });
 }

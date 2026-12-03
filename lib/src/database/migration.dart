@@ -72,11 +72,7 @@ class MigrationManager {
   /// Get list of executed migrations
   Future<Set<String>> getExecutedMigrations() async {
     try {
-      final DatabaseResult result =
-          await connection.execute('SELECT version FROM $_migrationsTable');
-      return result.rows
-          .map((Map<String, dynamic> row) => row['version'] as String)
-          .toSet();
+      return await _readExecutedMigrations();
     } on Exception catch (e) {
       // If the migrations table doesn't exist yet, return empty set
       _talker.warning('Failed to fetch executed migrations: $e');
@@ -85,10 +81,39 @@ class MigrationManager {
     }
   }
 
+  Future<Set<String>> _readExecutedMigrations() async {
+    final result =
+        await connection.execute('SELECT version FROM $_migrationsTable');
+    return result.rows.map((row) => row['version'] as String).toSet();
+  }
+
+  Future<void> _runVersion(
+    Migration migration,
+    Future<void> Function(SchemaBuilder) callback,
+    String historySql,
+    List<Object?> historyValues,
+  ) async {
+    final transaction = await connection.beginTransaction();
+    final schema = SchemaBuilder._(connection, transaction);
+    try {
+      await callback(schema);
+      await schema.execute(historySql, historyValues);
+      await transaction?.commit();
+    } on Object {
+      try {
+        await transaction?.rollback();
+      } on Object catch (error) {
+        _talker.error(
+            'Failed to roll back migration ${migration.version}: $error');
+      }
+      rethrow;
+    }
+  }
+
   /// Run pending migrations
   Future<List<String>> migrate() async {
     await initialize();
-    final Set<String> executed = await getExecutedMigrations();
+    final Set<String> executed = await _readExecutedMigrations();
     final List<Migration> pending = _migrations
         .where((Migration m) => !executed.contains(m.version))
         .toList();
@@ -106,11 +131,9 @@ class MigrationManager {
       );
 
       try {
-        final SchemaBuilder schema = SchemaBuilder(connection);
-        await migration.up(schema);
-
-        // Record migration as executed
-        await connection.execute(
+        await _runVersion(
+          migration,
+          migration.up,
           'INSERT INTO $_migrationsTable (version, description) VALUES (?, ?)',
           <Object?>[migration.version, migration.description],
         );
@@ -130,7 +153,8 @@ class MigrationManager {
 
   /// Rollback migrations
   Future<List<String>> rollback([int steps = 1]) async {
-    final Set<String> executed = await getExecutedMigrations();
+    await initialize();
+    final Set<String> executed = await _readExecutedMigrations();
     final List<Migration> toRollback = _migrations
         .where((Migration m) => executed.contains(m.version))
         .toList()
@@ -158,11 +182,9 @@ class MigrationManager {
       );
 
       try {
-        final SchemaBuilder schema = SchemaBuilder(connection);
-        await migration.down!(schema);
-
-        // Remove migration record
-        await connection.execute(
+        await _runVersion(
+          migration,
+          migration.down!,
           'DELETE FROM $_migrationsTable WHERE version = ?',
           <Object?>[migration.version],
         );
@@ -245,7 +267,11 @@ class MigrationStatus {
 class SchemaBuilder {
   /// Create a new schema builder
   /// [connection] is the database connection to use for schema changes
-  const SchemaBuilder(this.connection);
+  const SchemaBuilder(DatabaseConnection connection) : this._(connection, null);
+
+  const SchemaBuilder._(this.connection, this._transaction);
+
+  final DatabaseTransaction? _transaction;
 
   /// Database connection
   final DatabaseConnection connection;
@@ -259,16 +285,16 @@ class SchemaBuilder {
     callback(table);
 
     final String sql = table.build();
-    await connection.execute(sql);
+    await execute(sql);
   }
 
   /// Drop a table
   Future<void> dropTable(String tableName) =>
-      connection.execute('DROP TABLE IF EXISTS $tableName');
+      execute('DROP TABLE IF EXISTS $tableName');
 
   /// Rename a table
   Future<void> renameTable(String oldName, String newName) =>
-      connection.execute('ALTER TABLE $oldName RENAME TO $newName');
+      execute('ALTER TABLE $oldName RENAME TO $newName');
 
   /// Add a column to existing table
   Future<void> addColumn(
@@ -276,12 +302,11 @@ class SchemaBuilder {
     String columnName,
     String definition,
   ) =>
-      connection
-          .execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
+      execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
 
   /// Drop a column
   Future<void> dropColumn(String tableName, String columnName) =>
-      connection.execute('ALTER TABLE $tableName DROP COLUMN $columnName');
+      execute('ALTER TABLE $tableName DROP COLUMN $columnName');
 
   /// Create an index
   Future<void> createIndex(
@@ -292,17 +317,18 @@ class SchemaBuilder {
   }) async {
     final String uniqueKeyword = unique ? 'UNIQUE' : '';
     final String columnList = columns.join(', ');
-    await connection.execute(
+    await execute(
       'CREATE $uniqueKeyword INDEX $indexName ON $tableName ($columnList)',
     );
   }
 
   /// Drop an index
   Future<void> dropIndex(String indexName) =>
-      connection.execute('DROP INDEX IF EXISTS $indexName');
+      execute('DROP INDEX IF EXISTS $indexName');
 
   /// Execute raw SQL
   Future<void> execute(String sql, [List<Object?>? parameters]) =>
+      _transaction?.execute(sql, parameters) ??
       connection.execute(sql, parameters);
 }
 

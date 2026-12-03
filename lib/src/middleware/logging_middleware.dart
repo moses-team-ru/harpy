@@ -27,6 +27,12 @@ class LoggingMiddleware implements Middleware {
   /// Custom logger function (defaults to print)
   final Function(String)? logger;
 
+  static const _credentialHeaders = {
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+  };
+
   @override
   shelf.Middleware call() => (shelf.Handler innerHandler) =>
       (shelf.Request request) async {
@@ -39,8 +45,16 @@ class LoggingMiddleware implements Middleware {
         _log('→ $method $fullPath');
 
         if (logHeaders) {
-          _log('  Headers: ${request.headers}');
+          final headers = {
+            for (final header in request.headers.entries)
+              header.key: _credentialHeaders.contains(header.key.toLowerCase())
+                  ? '[REDACTED]'
+                  : header.value,
+          };
+          _log('  Headers: $headers');
         }
+
+        var forwardedRequest = request;
 
         if (logBody && _hasBody(request)) {
           try {
@@ -53,7 +67,7 @@ class LoggingMiddleware implements Middleware {
             );
 
             // Create new request with the body stream
-            request = request.change(
+            forwardedRequest = request.change(
               body: Stream.value(bodyBytes.expand((chunk) => chunk).toList()),
             );
           } on Exception catch (e) {
@@ -62,7 +76,7 @@ class LoggingMiddleware implements Middleware {
         }
 
         try {
-          final response = await innerHandler(request);
+          final response = await innerHandler(forwardedRequest);
           final duration = DateTime.now().difference(startTime);
           final statusCode = response.statusCode;
           final statusEmoji = _getStatusEmoji(statusCode);

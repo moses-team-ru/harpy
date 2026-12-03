@@ -1,6 +1,8 @@
-# Harpy Framework Documentation
+# Harpy Documentation
 
-Welcome to the comprehensive documentation for the Harpy Backend Framework - a modern, fast, and lightweight backend framework for Dart.
+[Harpy](../README.md) combines a terminal development workspace with a Dart
+application framework. Use the workspace to browse project files, review Git
+changes, inspect local databases, and run checks in Local mode.
 
 ## 📚 Complete Documentation Index
 
@@ -18,15 +20,10 @@ Welcome to the comprehensive documentation for the Harpy Backend Framework - a m
 ### 🗄️ Database & Persistence
 - **[Database Overview](database.md)** - ORM concepts, adapters, and connection management
 - **[SQLite Adapter](sqlite_adapter.md)** - Production-ready SQLite implementation ✅
-- **[PostgreSQL Adapter](postgresql_adapter.md)** - Advanced PostgreSQL features ✅
-- **[MySQL Adapter](mysql_adapter.md)** - MySQL database integration ✅
-- **[MongoDB Adapter](mongodb_adapter.md)** - Document database support ✅
-- **[Redis Adapter](redis_adapter.md)** - Cache layer (stub implementation) ⚠️
-- **[Migrations](migrations.md)** - Database schema version control
-- **[Query Builder](query_builder.md)** - Type-safe query construction
+- **[Database adapter status](database.md#supported-databases)**
 
 ### 🔧 Advanced Features
-- **[Authentication](authentication.md)** - JWT, Basic Auth, and custom authentication
+- **[Authentication middleware](middleware.md#authentication-middleware)** - Bearer token validation
 - **[Scheduler](scheduler.md)** - Task scheduling and background jobs
 - **[Testing](testing.md)** - Unit testing, integration testing, and mocking
 - **[Performance](performance.md)** - Optimization, caching, and monitoring
@@ -47,7 +44,7 @@ Welcome to the comprehensive documentation for the Harpy Backend Framework - a m
 
 ### For Database Integration
 1. Read the **[Database Overview](database.md)** to understand the ORM
-2. Choose your database adapter: **[SQLite](sqlite_adapter.md)**, **[PostgreSQL](postgresql_adapter.md)**, **[MySQL](mysql_adapter.md)**, or **[MongoDB](mongodb_adapter.md)**
+2. Connect to **[SQLite](sqlite_adapter.md)**.
 3. Learn about **[Migrations](migrations.md)** for schema management
 4. Use the **[Query Builder](query_builder.md)** for complex queries
 
@@ -87,20 +84,14 @@ Welcome to the comprehensive documentation for the Harpy Backend Framework - a m
 
 ## 🗄️ Database Adapter Status
 
-| Database | Status | Documentation | Features |
-|----------|--------|---------------|----------|
-| **SQLite** | ✅ Production Ready | [sqlite_adapter.md](sqlite_adapter.md) | Full SQL, Transactions, Migrations |
-| **PostgreSQL** | ✅ Production Ready | [postgresql_adapter.md](postgresql_adapter.md) | Advanced SQL, JSON, Full-text search |
-| **MySQL** | ✅ Production Ready | [mysql_adapter.md](mysql_adapter.md) | Standard SQL, Stored procedures |
-| **MongoDB** | ✅ Production Ready | [mongodb_adapter.md](mongodb_adapter.md) | Document queries, Aggregation |
-| **Redis** | ⚠️ Stub Implementation | [redis_adapter.md](redis_adapter.md) | Basic key-value (development needed) |
+See [supported databases](database.md#supported-databases) for the status of each adapter.
 
 ## 🔧 Middleware Components
 
 | Middleware | Status | Documentation | Purpose |
 |------------|--------|---------------|---------|
 | **CORS** | ✅ Production Ready | [middleware.md#cors](middleware.md#cors) | Cross-origin resource sharing |
-| **Authentication** | ✅ Production Ready | [middleware.md#auth](middleware.md#auth) | JWT and Basic Auth |
+| **Authentication** | Available | [Authentication middleware](middleware.md#authentication-middleware) | Bearer token validation |
 | **Logging** | ✅ Production Ready | [middleware.md#logging](middleware.md#logging) | Request/response logging |
 | **Database** | ✅ Production Ready | [middleware.md#database](middleware.md#database) | Connection management |
 | **Scheduler** | ✅ Production Ready | [scheduler.md](scheduler.md) | Task scheduling and background jobs |
@@ -110,7 +101,7 @@ Welcome to the comprehensive documentation for the Harpy Backend Framework - a m
 ### Common Tasks
 - **Create a new API** → [harpy_framework.md#getting-started](harpy_framework.md#getting-started)
 - **Add database support** → [database.md#quick-start](database.md#quick-start)
-- **Set up authentication** → [authentication.md](authentication.md)
+- **Set up authentication** → [Authentication middleware](middleware.md#authentication-middleware)
 - **Configure environment** → [configuration.md](configuration.md)
 - **Deploy to production** → [deployment.md](deployment.md)
 
@@ -142,7 +133,7 @@ We welcome contributions! See our [Contributing Guide](../CONTRIBUTING.md) for:
 
 ## 📄 License
 
-MIT License - see [LICENSE](../LICENSE) file for details.
+Harpy was created by **Sergei Moiseev** and is released under the [MIT License](../LICENSE).
 
 ---
 

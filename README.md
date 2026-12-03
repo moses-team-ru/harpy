@@ -1,33 +1,42 @@
-# Harpy Backend Framework
+# Harpy
 
 <p align="center">
   <img src="assets/logotype.png" alt="Harpy Logo" width="200" height="200">
 </p>
 
-A modern, fast, and lightweight backend framework for Dart that makes building REST APIs easy and enjoyable. Built on top of Dart's powerful `shelf` package, Harpy provides an Express.js-like experience for Dart developers.
+Harpy is an agent-oriented terminal IDE for building and verifying Dart
+applications. An interactive workspace brings project files, Git changes,
+database schemas, and a task board into one screen. The built-in
+[Shelf](https://pub.dev/packages/shelf) framework powers the applications
+you build from that workspace.
 
 [![Pub Version](https://img.shields.io/pub/v/harpy.svg)](https://pub.dev/packages/harpy)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Dart](https://img.shields.io/badge/Dart-3.0+-blue.svg)](https://dart.dev)
 
-## ✨ Features
+Created by **Sergei Moiseev** ([sergey@moses-team.ru](mailto:sergey@moses-team.ru)).
 
-- 🚀 **Fast & Lightweight** - Built on Dart's high-performance HTTP server
-- 🛣️ **Powerful Routing** - Express.js-style routing with parameter support
-- 🔧 **Middleware System** - Flexible and composable middleware architecture
-- 📝 **JSON First** - Built-in JSON parsing and serialization
-- ⚙️ **Configuration Management** - Environment-based configuration with file support
-- 🔐 **Authentication** - JWT and Basic Auth middleware included
-- 🌐 **CORS Support** - Cross-origin resource sharing out of the box
-- 📊 **Request Logging** - Comprehensive request/response logging
-- ⏱️ **Task Scheduling** - Periodic, scheduled, and instant task execution
+## Terminal workspace
+
+- **Project** groups workspace switching and file browsing into distinct
+  sections of one navigator.
+- **Local mode** runs built-in commands and checks without an agent.
+- **Agents** lets you choose Local or a development profile for each
+  workspace. Codex turns run in a separate Git checkout.
+- **Git and Database** show branch status, diffs, and read-only schemas from
+  existing SQLite and PostgreSQL databases.
+- **Board** keeps a persistent Kanban for each project.
+- **OpenSpec** tracks current behavior. The proposed Harpy Spec and task
+  harness cover reproducible verification and coordinated runs.
+
+## Application framework
+
+Build HTTP APIs with Shelf routing, middleware, authentication, SQLite
+persistence, and scheduled tasks. Use the framework directly from Dart or
+scaffold a new application from the command line.
 
 ### 🗄️ Database & ORM Features
-- **Production-Ready SQLite** - Full implementation with transactions, migrations, and connection pooling
-- **PostgreSQL Support** - Complete adapter with advanced features
-- **MySQL Connector** - Native MySQL database integration
-- **MongoDB Integration** - NoSQL document database support
-- **Redis Cache Layer** - Key-value store support (stub implementation)
+- **SQLite** - File and in-memory databases, transactions, and migrations
 - **Enhanced ORM System** 🆕 - Modern ORM with comprehensive features
   - **ModelRegistry** - Centralized model constructor registration and automatic instantiation
   - **copyWith() Method** - Flexible model copying with attribute changes
@@ -39,14 +48,13 @@ A modern, fast, and lightweight backend framework for Dart that makes building R
 - **Query Builder** - Type-safe, fluent query construction
 - **Database Migrations** - Version control for your database schema
 - **ACID Transactions** - Full transaction support with automatic rollback
-- **Connection Pooling** - Efficient database connection management
 - **Security First** - Built-in SQL injection prevention
 
 ### 🧪 Development & Testing
 - **Testing Ready** - Easy to test with built-in testing utilities
 - 🔧 **CLI Tools** - Project scaffolding and development tools
 
-## � Documentation
+## Documentation
 
 Complete documentation is available in the [`doc/`](doc/) folder:
 
@@ -58,8 +66,9 @@ Complete documentation is available in the [`doc/`](doc/) folder:
 - **[🔧 Middleware](doc/middleware.md)** - Authentication, CORS, logging, and custom middleware
 - **[🛣️ Routing](doc/routing.md)** - URL routing and parameter extraction
 - **[🖥️ Server](doc/server.md)** - Server implementation and deployment
+- **[OpenSpec requirements](openspec/specs/)** - Framework behavior and scenarios
 
-## �🚀 Quick Start
+## Quick Start
 
 ### Installation
 
@@ -67,10 +76,10 @@ Add Harpy to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  harpy: ^0.1.3
+  harpy: ^1.0.0
 ```
 
-Or install globally for CLI tools:
+Install the terminal IDE globally:
 
 ```bash
 dart pub global activate harpy
@@ -82,8 +91,11 @@ dart pub global activate harpy
 harpy create my_api
 cd my_api
 dart pub get
-dart run bin/my_api.dart serve
+harpy
 ```
+
+Use `harpy verify` to run local checks, or start the generated application
+with `dart run bin/my_api.dart serve`.
 
 The generated project includes:
 - `lib/main.dart` - Main application code
@@ -285,23 +297,9 @@ app.use(customMiddleware());
 
 ### Database & ORM
 
-Harpy includes a complete ORM system with support for multiple databases. The framework provides a unified interface across all database adapters, making it easy to switch between different database systems.
+Harpy provides SQLite connectivity, an ORM, and a migration system. See the [database guide](doc/database.md#supported-databases) for adapter status.
 
-#### Database Adapters Status
-
-| Database | Status | Features | Production Ready |
-|----------|--------|----------|------------------|
-| **SQLite** | ✅ Complete | Full SQL, Transactions, Migrations, Connection pooling | ✅ Yes |
-| **PostgreSQL** | ✅ Complete | Advanced SQL features, JSON support, Full-text search | ✅ Yes |
-| **MySQL** | ✅ Complete | Standard SQL, Stored procedures, Multi-database | ✅ Yes |
-| **MongoDB** | ✅ Complete | Document queries, Aggregation pipeline, GridFS | ✅ Yes |
-| **Redis** | ⚠️ Stub Implementation | Basic key-value operations, Transactions (MULTI/EXEC) | ❌ Development needed |
-
-> **Note:** The Redis adapter is currently implemented as a stub for demonstration purposes. A full Redis implementation is planned for future releases. See the [TODO](#-todo) section for more details.
-
-#### SQLite (Production Ready)
-
-The SQLite adapter provides the most mature and feature-complete implementation:
+#### SQLite
 
 ```dart
 import 'package:harpy/harpy.dart';
@@ -351,120 +349,12 @@ void main() async {
 }
 ```
 
-#### PostgreSQL
-
-Full-featured PostgreSQL support with advanced capabilities:
-
-```dart
-// PostgreSQL connection
-final db = await PostgresqlAdapter.create({
-  'host': 'localhost',
-  'port': 5432,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-});
-
-// Advanced PostgreSQL features
-await db.execute('''
-  CREATE TABLE IF NOT EXISTS products (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    metadata JSONB,
-    search_vector TSVECTOR,
-    created_at TIMESTAMP DEFAULT NOW()
-  )
-''');
-
-// JSON queries
-final result = await db.execute(
-  "SELECT * FROM products WHERE metadata->>'category' = ?",
-  ['electronics']
-);
-```
-
-#### MySQL
-
-Native MySQL support with connection pooling:
-
-```dart
-// MySQL connection
-final db = await MysqlAdapter.create({
-  'host': 'localhost',
-  'port': 3306,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-});
-
-// MySQL-specific features
-await db.execute('''
-  CREATE TABLE users (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  ) ENGINE=InnoDB
-''');
-```
-
-#### MongoDB
-
-Document-oriented database support:
-
-```dart
-// MongoDB connection
-final db = await MongodbAdapter.create({
-  'host': 'localhost',
-  'port': 27017,
-  'database': 'myapp',
-  'username': 'user',
-  'password': 'password',
-});
-
-// Document operations
-await db.execute('INSERT', ['users'], {
-  'name': 'John Doe',
-  'email': 'john@example.com',
-  'profile': {
-    'age': 30,
-    'interests': ['coding', 'music']
-  }
-});
-
-// Query documents
-final result = await db.execute('FIND', ['users'], {
-  'filter': {'profile.age': {'\$gte': 25}},
-  'sort': {'name': 1}
-});
-```
-
-#### Redis (Stub Implementation)
-
-⚠️ **Current Status:** The Redis adapter is implemented as a stub for demonstration and testing purposes.
-
-```dart
-// Redis connection (stub implementation)
-final db = await RedisAdapter.create({
-  'host': 'localhost',
-  'port': 6379,
-  'database': 0,
-});
-
-// Basic operations (simulated)
-await db.execute('SET key value');
-final result = await db.execute('GET key');
-
-// Note: This is a stub implementation
-// Full Redis features are planned for future releases
-```
-
 #### Using Database Manager
 
 ```dart
-// Connect through Database manager (supports multiple DB types)
+// Connect to SQLite through the database manager
 final database = await Database.connect({
-  'type': 'sqlite',           // sqlite, postgresql, mysql, mongodb, redis
+  'type': 'sqlite',
   'path': './app_database.db',
 });
 
@@ -730,14 +620,11 @@ class CreateUserCategoriesTable extends Migration {
 
 #### Database Features
 
-- ✅ **Multiple Database Support**: SQLite (production-ready), PostgreSQL, MySQL, MongoDB
-- ⚠️ **Redis Support**: Basic key-value operations (stub implementation - full version planned)
 - ✅ **ACID Transactions**: Full transaction support with automatic rollback
 - ✅ **Query Builder**: Type-safe, fluent query construction
 - ✅ **Active Record Pattern**: Easy model-based database operations  
 - ✅ **Repository Pattern**: Clean separation of data access logic
 - ✅ **Database Migrations**: Version control for your database schema
-- ✅ **Connection Pooling**: Efficient database connection management
 - ✅ **Security**: Built-in SQL injection prevention
 
 ### Task Scheduling
@@ -909,19 +796,36 @@ void main() {
 }
 ```
 
-## 🛠 CLI Tools
+## Workspace commands
 
-Harpy includes a powerful CLI for project management:
+Launch `harpy` from a project directory. Use Tab to switch views, arrow keys
+to navigate, and Enter to open the selected item. Click tabs and entries or
+scroll through the active section with the mouse. Ctrl-P opens the command
+palette. Ctrl-D exits. Harpy stores registered projects, selected profiles,
+the chosen Git or Database pane, and database references in the local state
+directory. Set `HARPY_STATE_DIR` to override its location.
+
+- **Project** shows workspaces above a separated project file section.
+  Use Ctrl-O for workspaces and Ctrl-F to search files.
+- **Agents** remembers your choice per workspace. In Local mode, the composer
+  holds a local draft. Select Codex to send a turn from a separate Git checkout
+  of the workspace's current commit. The composer shows activity while you wait.
+  Use `/stop` to cancel, `/candidate` to open the checkout, and `/new` to start a
+  new conversation. Other profiles are listed as they are detected.
+- **Database** discovers SQLite files and supports explicit connections to
+  existing SQLite and PostgreSQL databases. It remembers successful connection
+  references, and opens them on demand. [Database setup](doc/database.md#terminal-database-inspector)
+- **Board** stores tasks by project. Press `n` to add a card or `[` and `]`
+  to move it.
+- **`/verify`** runs Dart analysis and tests in the open workspace.
+  Use `/checks` to reopen the results.
+
+The same checks are available from the shell, including machine-readable
+results for scripts.
 
 ```bash
-# Create new project
-harpy create my_api
-
-# Show version
-harpy version
-
-# Help
-harpy help
+harpy verify
+harpy verify --json
 ```
 
 ## 🏗 Project Structure
@@ -1040,7 +944,7 @@ dart test
 
 ## 📄 License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+Harpy is released under the [MIT License](LICENSE).
 
 ## 🙏 Acknowledgments
 

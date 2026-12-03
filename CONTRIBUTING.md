@@ -1,78 +1,77 @@
 # Contributing to Harpy
 
-We love your input! We want to make contributing to Harpy as easy and transparent as possible, whether it's:
+Use the [GitHub issue tracker](https://github.com/moses-team-ru/harpy/issues)
+to report bugs and request features. For bug reports, include the Dart and
+Harpy versions, steps to reproduce, and the expected and actual results.
 
-- Reporting a bug
-- Discussing the current state of the code
-- Submitting a fix
-- Proposing new features
-- Becoming a maintainer
+## Development Setup
 
-## Development Process
+Fork the repository and create a branch from `main`.
 
-We use GitHub to host code, to track issues and feature requests, as well as accept pull requests.
+```bash
+git clone https://github.com/moses-team-ru/harpy.git
+cd harpy
+dart pub get
+dart run bin/harpy.dart verify
+```
 
-1. Fork the repo and create your branch from `main`.
-2. If you've added code that should be tested, add tests.
-3. If you've changed APIs, update the documentation.
-4. Ensure the test suite passes.
-5. Make sure your code lints.
-6. Issue that pull request!
+Run the SQLite example from the repository root.
 
-## Any contributions you make will be under the MIT Software License
+```bash
+dart run example/sqlite_example.dart
+```
 
-In short, when you submit code changes, your submissions are understood to be under the same [MIT License](http://choosealicense.com/licenses/mit/) that covers the project.
+## OpenSpec Workflow
 
-## Report bugs using GitHub's [issue tracker](https://github.com/yourusername/harpy/issues)
+Install the [OpenSpec CLI](https://openspec.dev/) to work on
+behavior changes. The [main specs](openspec/specs/) describe current behavior.
+Each proposed change lives in `openspec/changes/<change-id>/` and includes a
+proposal, design, tasks, and requirement changes. Write documentation and specs
+in English.
 
-We use GitHub issues to track public bugs. Report a bug by [opening a new issue](https://github.com/yourusername/harpy/issues/new).
+1. Run `openspec new change <change-id>` and describe the intended behavior and
+   scenarios before implementing it.
+2. Implement the change and update the affected guides and tests. Format Dart
+   files with `dart format`, then run `dart analyze` and `dart test`.
+3. Run `openspec validate --all --strict`. When the implementation and tasks
+   are complete, run `openspec archive <change-id>` to merge the requirement
+   changes into the main specs and move the change to the archive.
+4. Open a pull request with the code, specs, documentation, and test results.
 
-**Great Bug Reports** tend to have:
+CI also checks the generated application's health route and exercises the
+terminal workspace in a pseudo-terminal. On macOS or Linux, run
+`python3 .github/scripts/check_scaffold.py` and
+`python3 .github/scripts/check_terminal_workspace.py` after `dart pub get`.
 
-- A quick summary and/or background
-- Steps to reproduce
-  - Be specific!
-  - Give sample code if you can
-- What you expected would happen
-- What actually happens
-- Notes (possibly including why you think this might be happening, or stuff you tried that didn't work)
+Follow [Effective Dart](https://dart.dev/effective-dart/style) and document
+public APIs. Keep issue and pull request discussions respectful.
 
-## Use a Consistent Coding Style
+## Publishing a Release
 
-* Use `dart format` to format your code
-* Follow the [Dart Style Guide](https://dart.dev/guides/language/effective-dart/style)
-* Use meaningful variable and function names
-* Add documentation comments for public APIs
+In the release pull request, bump the version in `pubspec.yaml` and
+`bin/harpy.dart`, and add the version to `CHANGELOG.md`. When the changes
+reach `main`, GitHub Actions runs analysis, tests, and the CLI scaffold check.
+For a version absent from pub.dev, it also validates the package with
+`dart pub publish --dry-run` and pushes a `v<version>` tag at the checked
+commit. The tag triggers **Publish to pub.dev**. Pushes with an already
+published version skip tagging.
 
-## Getting Started
+Repository setup for automatic releases:
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/yourusername/harpy.git
-   cd harpy
-   ```
+1. Install a GitHub App on `moses-team-ru/harpy` with **Contents: Read and
+   write**. If a ruleset restricts creation of `v*` tags, allow the release
+   app to create them.
+2. In GitHub Actions settings, set the `HARPY_RELEASE_APP_CLIENT_ID` repository
+   variable and the `HARPY_RELEASE_APP_PRIVATE_KEY` repository secret.
+3. In the [pub.dev package admin](https://pub.dev/packages/harpy/admin),
+   enable GitHub Actions publishing for `moses-team-ru/harpy` with the tag
+   pattern `v{{version}}`.
 
-2. Install dependencies:
-   ```bash
-   dart pub get
-   ```
-
-3. Run tests:
-   ```bash
-   dart test
-   ```
-
-4. Run the example:
-   ```bash
-   cd example
-   dart pub get
-   dart run bin/main.dart
-   ```
-
-## Code of Conduct
-
-Be respectful and inclusive. We want this to be a welcoming environment for everyone.
+If publishing fails after a tag is pushed, inspect and rerun that tag's
+**Publish to pub.dev** run. If the tagged code needs changes, prepare a new
+version and let CI create a new tag.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under its MIT License.
+By contributing, you agree to license your contributions under the
+[MIT License](LICENSE).

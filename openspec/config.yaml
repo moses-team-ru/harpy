@@ -1,0 +1,16 @@
+schema: spec-driven
+
+context: |
+  Harpy is a Dart backend framework built on Shelf. The public library
+  entry point is lib/harpy.dart and the package CLI is bin/harpy.dart.
+  The primary product workflow is agent-assisted application development.
+  Favor reproducible project inspection, editable generation, and verification
+  in a disposable environment. Reuse the same business policy across HTTP,
+  views, and explicitly published tools. Keep local development tools separate
+  from deployed application tools.
+  Use OpenSpec for behavior and its change history. Harpy Spec is the proposed
+  versioned task contract that references OpenSpec scenarios and trusted checks.
+  Keep verification independent of agent output and provider selection.
+  Write documentation and OpenSpec artifacts in English. Discuss work in Russian.
+  Use executable code and tests to verify current behavior before recording it.
+  Use dart format, dart analyze, and dart test to verify Dart changes.

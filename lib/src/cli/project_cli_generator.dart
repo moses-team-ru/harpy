@@ -65,7 +65,7 @@ Future<void> serve() async {
     mode: ProcessStartMode.inheritStdio,
   );
   
-  await result.exitCode;
+  exitCode = await result.exitCode;
 }
 
 Future<void> migrate() async {

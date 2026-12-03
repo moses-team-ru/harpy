@@ -51,7 +51,8 @@ class HarpyServer {
     }
 
     final protocol = securityContext != null ? 'https' : 'http';
-    _talker.info('🚀 Harpy server listening on $protocol://$host:$port');
+    _talker.info(
+        '🚀 Harpy server listening on $protocol://$host:${_server!.port}');
   }
 
   /// Stop the server

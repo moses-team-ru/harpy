@@ -7,8 +7,9 @@ on:
 
 jobs:
   publish:
+    if: github.repository == 'moses-team-ru/harpy' && !github.event.deleted
     permissions:
       id-token: write # Required for authentication using OIDC
     uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
-    # with:
-    #   working-directory: path/to/package/within/repository
+    with:
+      use-flutter: false
