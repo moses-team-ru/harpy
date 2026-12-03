@@ -56,6 +56,15 @@ The first development interface is the CLI with a structured output mode that ag
 
 Use the same agent, model configuration, prompts, budgets, and acceptance tests for the existing scaffold and the proposed workflow. Start each run with a clean repository. Include tasks to build a list over an existing fixture schema, add a field without losing existing rows, and diagnose a failed build or migration. Measure acceptance-test pass rate, time to verified behavior, human interventions, and invalid or destructive actions. Include a separate review of the resulting diff for changes unrelated to the task. Report results as task evidence and use them to decide whether to prioritize existing databases, integrations, or richer views.
 
+The plain-scaffold baseline is recorded by `.github/scripts/check_scaffold.py`.
+A fresh generated application returns 200 from `/health` and 404 from both
+`/tickets` and `/api/tickets`. After replacing the fixture entry point with
+one that exits with status 23, the local project command propagates that
+status and offline inspection still reports the committed declarations
+present in the fixture. The paired agent baseline still needs the synthetic
+two-tenant database and independent checks for scoped reads, HTML escaping,
+and preserving existing rows through a migration.
+
 ## Sources
 
 - [Rails generators and templates](https://guides.rubyonrails.org/generators.html)

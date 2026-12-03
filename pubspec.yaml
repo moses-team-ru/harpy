@@ -1,29 +1,48 @@
 name: harpy
-description: An agent-oriented terminal IDE and application framework for Dart
+description: >-
+  Dart terminal IDE with coding agents, Git review, and database inspection.
+  Includes a Shelf backend framework for building HTTP APIs.
 version: 1.0.0
 homepage: https://moses-team.ru
 repository: https://github.com/moses-team-ru/harpy
 
+topics:
+  - cli
+  - backend
+  - http-server
+  - sqlite
+  - mcp
+
+screenshots:
+  - description: Agent chat alongside project files and Git changes in the Harpy terminal workspace.
+    path: assets/screenshots/workspace.webp
+  - description: Kanban board with task stages, a linked Markdown specification, and an agent run outcome.
+    path: assets/screenshots/board.webp
+  - description: Syntax-highlighted YAML file preview alongside the Git change list.
+    path: assets/screenshots/file-preview.webp
+  - description: Read-only SQLite inspector showing tables, views, and applied Harpy migrations.
+    path: assets/screenshots/database.webp
+
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
-  shelf: ^1.4.2
-  shelf_router: ^1.1.4
+  shelf: ^1.4.3
+  shelf_router: ^1.1.5
   collection: ^1.19.1
-  sqlite3: ^2.9.0
+  sqlite3: ^3.9.2
   path: ^1.9.1
-  postgres: ^3.5.6
-  mysql1: ^0.20.0
-  crypto: ^3.0.6
-  mongo_dart: ^0.10.5
-  redis: ^4.0.0
-  talker: ^5.0.1
-  
+  postgres: ^3.7.0
+  mysql_client_plus: ^0.2.0
+  crypto: ^3.0.8
+  mongo_dart: ^0.10.10
+  redis: ^4.1.0
+  talker: ^5.3.0
+
 dev_dependencies:
-  lints: ^6.0.0
-  test: ^1.26.3
-  http: ^1.5.0
+  lints: ^6.1.0
+  test: ^1.33.0
+  http: ^1.6.0
 
 executables:
   harpy:

@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Claude Code, MiMo Code, and OpenCode conversation adapters alongside Codex.
+- Markdown specification links and development turn outcomes on board cards.
+- Harpy framework instructions, candidate project context, and local read-only
+  development tools over MCP stdio.
+- Semantic terminal colors for file types, Git changes, and board stages.
+- A bundled Harpy development skill with setup, resource, data, and
+  verification workflows available from the composer, CLI, and MCP.
+- `harpy inspect --json` reports versioned offline metadata and diagnostic
+  codes shared with the local MCP adapter.
+- Generated projects include route and migration declarations in
+  `harpy.project.json` for offline inspection.
+- `harpy spec plan` resolves a committed task into OpenSpec scenarios,
+  approved checks, workspace permissions, and revision evidence.
+- Independent HTTP and HTML checks for synthetic ticket candidates, including
+  a failing patch that changes the candidate's own test.
+
+### Changed
+
+- Group terminal tabs by purpose and place contextual shortcuts under the
+  inspector. Show the current agent operation in chat and the outcome,
+  verification result, and candidate action in the footer.
+- Create and edit board cards in place. Agents receive the title and free-text
+  description, and can also receive a linked Markdown specification.
+- Complete slash commands, supported arguments, and Markdown specification
+  paths with Tab.
+- Highlight Dart and common project configuration formats, including YAML,
+  package lockfiles, and ARB. Render Markdown in terminal file previews.
+- Connect the public database factory to PostgreSQL, MySQL, MongoDB, and
+  Redis, and expose their read-only metadata in the terminal inspector.
+- Update package minimums, adopt SQLite 3, and require Dart 3.10 for the
+  application and CLI.
+
+### Fixed
+
+- Preserve file and Git selection highlights while previewing. Show formatted
+  Markdown from Git and hide the caret while reading a preview.
+
+- Display provider errors in the conversation with terminal escapes removed.
+- Use an isolated configuration for OpenCode and MiMo Code sessions.
+- Apply a configurable five-minute idle timeout and shared error reporting across all development profiles.
+- Keep agent activity visible throughout a turn and group routine command
+  progress in a single status row.
+
 ## [1.0.0]
 
 ### Added

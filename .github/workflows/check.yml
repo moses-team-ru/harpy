@@ -20,6 +20,8 @@ jobs:
       - run: dart analyze
       - run: dart test
       - run: python3 .github/scripts/check_scaffold.py
+      - run: python3 .github/scripts/check_ticket_pilot.py
+      - run: python3 .github/scripts/build_harpy_skill.py --check
       - run: python3 .github/scripts/check_terminal_workspace.py
       - name: Check whether the version needs a release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'moses-team-ru/harpy'

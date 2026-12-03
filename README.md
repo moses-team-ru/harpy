@@ -4,30 +4,36 @@
   <img src="assets/logotype.png" alt="Harpy Logo" width="200" height="200">
 </p>
 
-Harpy is an agent-oriented terminal IDE for building and verifying Dart
-applications. An interactive workspace brings project files, Git changes,
-database schemas, and a task board into one screen. The built-in
-[Shelf](https://pub.dev/packages/shelf) framework powers the applications
-you build from that workspace.
+Harpy is a terminal IDE and backend framework for Dart. Send tasks to coding
+agents, review Git changes, and inspect database schemas in the terminal.
+Build HTTP APIs with the included [Shelf](https://pub.dev/packages/shelf)
+framework.
 
 [![Pub Version](https://img.shields.io/pub/v/harpy.svg)](https://pub.dev/packages/harpy)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Dart](https://img.shields.io/badge/Dart-3.0+-blue.svg)](https://dart.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.10+-blue.svg)](https://dart.dev)
 
 Created by **Sergei Moiseev** ([sergey@moses-team.ru](mailto:sergey@moses-team.ru)).
 
 ## Terminal workspace
 
-- **Project** groups workspace switching and file browsing into distinct
-  sections of one navigator.
-- **Local mode** runs built-in commands and checks without an agent.
-- **Agents** lets you choose Local or a development profile for each
-  workspace. Codex turns run in a separate Git checkout.
-- **Git and Database** show branch status, diffs, and read-only schemas from
-  existing SQLite and PostgreSQL databases.
-- **Board** keeps a persistent Kanban for each project.
-- **OpenSpec** tracks current behavior. The proposed Harpy Spec and task
-  harness cover reproducible verification and coordinated runs.
+![Harpy terminal workspace with agent chat, project files, and Git changes](assets/screenshots/workspace.webp)
+
+The screenshots show the development version of Harpy running in a terminal.
+Relay Desk is a fictional project with a simulated agent response. To try
+this version from the repository, run `dart pub get` and then
+`dart run bin/harpy.dart`.
+
+- **Work with agents.** Choose Codex, Claude Code, MiMo Code, or OpenCode.
+  Agent turns run in a separate Git checkout, which you can open with
+  `/candidate`. Local mode keeps drafts and runs local checks.
+- **Navigate and inspect.** Switch projects, preview files, review Git
+  diffs, and connect to databases for read-only inspection.
+- **Track and verify work.** Link Kanban cards to Markdown specifications,
+  run local checks with `/verify`, and expose project context and Harpy
+  workflows to agent clients with `harpy mcp`.
+
+[Quick start](#quick-start) · [Workspace tour](#workspace-tour) · [Workspace commands](#workspace-commands)
 
 ## Application framework
 
@@ -69,6 +75,9 @@ Complete documentation is available in the [`doc/`](doc/) folder:
 - **[OpenSpec requirements](openspec/specs/)** - Framework behavior and scenarios
 
 ## Quick Start
+
+Harpy requires Dart 3.10 or later. Running the framework test suite requires
+Dart 3.11 or later.
 
 ### Installation
 
@@ -140,6 +149,33 @@ void main() async {
   print('🚀 Server running on http://localhost:3000');
 }
 ```
+
+## Workspace tour
+
+### Track tasks on the board
+
+Open `/board` to see each project's backlog, work in progress, review, and
+completed tasks. Select a card to see its linked specification and last run
+outcome. Press `r` to send the card to the selected agent.
+
+![Kanban board with eight cards across four stages and a selected card linked to a Markdown spec](assets/screenshots/board.webp)
+
+### Preview files alongside Git changes
+
+Use `/find pubspec.yaml` and press Enter to open a file. Harpy highlights
+Dart, including `.g.dart` and `.freezed.dart`, YAML, lockfiles, and other
+project formats, and renders Markdown for reading. From Git, use Ctrl-T
+to switch between the preview and diff when both are available.
+
+![Syntax-highlighted pubspec.yaml preview with a Git change list on the right](assets/screenshots/file-preview.webp)
+
+### Inspect a database
+
+Open `/db` and choose a discovered SQLite file to see tables, views, and
+recorded Harpy migrations. The same panel offers read-only connections to
+PostgreSQL, MySQL, MongoDB, and Redis.
+
+![Read-only SQLite inspector showing tables, a view, and three applied migrations](assets/screenshots/database.webp)
 
 ## 📖 Documentation
 
@@ -800,33 +836,86 @@ void main() {
 
 Launch `harpy` from a project directory. Use Tab to switch views, arrow keys
 to navigate, and Enter to open the selected item. Click tabs and entries or
-scroll through the active section with the mouse. Ctrl-P opens the command
-palette. Ctrl-D exits. Harpy stores registered projects, selected profiles,
+scroll through the active section with the mouse. See keyboard shortcuts under
+the inspector, or press Ctrl-G to open them in the main pane. Ctrl-P opens the
+command palette. Ctrl-D exits. Harpy stores registered projects, selected profiles,
 the chosen Git or Database pane, and database references in the local state
 directory. Set `HARPY_STATE_DIR` to override its location.
 
+In the composer, Tab completes slash commands and supported arguments, including
+skill names and paths for `/task-spec`, `/find`, `/project`, and `/connect sqlite`.
+Press Tab again to cycle matching suggestions. Path completion is scoped to the
+open workspace.
+
+- **Workspace**, **Work**, and **Inspect** group the tabs. Brackets mark
+  keyboard focus. The footer shows the active profile, turn progress and
+  elapsed time, and local check results.
 - **Project** shows workspaces above a separated project file section.
-  Use Ctrl-O for workspaces and Ctrl-F to search files.
+  Use Ctrl-O for workspaces and Ctrl-F to search files. Previews highlight Dart
+  (including generated `.g.dart` and `.freezed.dart` files), YAML and lock files,
+  JSON and ARB, XML, properties, and TOML. Markdown previews format and wrap
+  text. In Git, Ctrl-T switches between an available diff and its file preview.
 - **Agents** remembers your choice per workspace. In Local mode, the composer
-  holds a local draft. Select Codex to send a turn from a separate Git checkout
-  of the workspace's current commit. The composer shows activity while you wait.
-  Use `/stop` to cancel, `/candidate` to open the checkout, and `/new` to start a
-  new conversation. Other profiles are listed as they are detected.
-- **Database** discovers SQLite files and supports explicit connections to
-  existing SQLite and PostgreSQL databases. It remembers successful connection
-  references, and opens them on demand. [Database setup](doc/database.md#terminal-database-inspector)
-- **Board** stores tasks by project. Press `n` to add a card or `[` and `]`
-  to move it.
+  holds a local draft. Codex, Claude Code, MiMo Code, and OpenCode send turns
+  from a separate Git checkout of the workspace's current commit. The chat
+  labels your messages, agent replies, and system diagnostics. The current
+  agent operation appears below the visible messages. Use the
+  composer buttons or Enter to submit, and Page Up and Page Down to read history.
+  Use `/stop` to cancel, `/candidate` to open the checkout, and `/new` to start
+  a new conversation. Codex supports editing in its workspace sandbox.
+  Claude Code, MiMo Code, and OpenCode run with tool access disabled.
+  Claude Code uses `ANTHROPIC_API_KEY`. MiMo Code and OpenCode use their
+  stored login and an isolated configuration. To choose a model, set
+  `HARPY_MIMO_MODEL` or `HARPY_OPENCODE_MODEL` to its `provider/model` identifier
+  before launching Harpy. All profiles time out after five minutes with no
+  reply or command activity. Set `HARPY_AGENT_IDLE_TIMEOUT_SECONDS` to use a
+  different interval. Harpy still accepts the older OpenCode-specific setting
+  if the shared setting is absent. Provider errors appear in the conversation,
+  including authentication, access, usage limits, and connection failures.
+- **Framework context** gives every profile Harpy workflow instructions and
+  project metadata from the candidate checkout. Codex also gets the local
+  `harpy_project`, `harpy_workflow`, and `harpy_skill` MCP tools. To use those tools from an
+  external MCP client, run `harpy mcp` over stdio with the project's directory
+  as the working directory. Run `harpy inspect --json` for the same project
+  metadata and diagnostics from the shell. New projects include
+  `harpy.project.json`. The report lists its declared routes and migrations
+  as partial offline metadata, and includes the supported local checks.
+- **Skills** cover setup, HTTP resources, data, and verification. Use
+  `/skill` to list workflows, `/skill resource` to pin a workflow to the
+  workspace, or `/skill auto` to let the profile choose. The CLI exposes
+  the same instructions through `harpy skill <name>`. The canonical
+  references are in [Harpy Development](skills/harpy-development/SKILL.md).
+- **Database** discovers SQLite files and offers read-only inspection of
+  PostgreSQL, MySQL, MongoDB, and Redis. Select an engine and enter an
+  environment variable name containing its connection URI. Harpy remembers
+  the reference after a successful inspection. [Database setup](doc/database.md#terminal-database-inspector)
+- **Board** stores tasks by project. Enter a title and an optional description.
+  Press `n` to add a card, Enter to edit it, or `s` to go to **Spec file**.
+  Use Tab to complete a Markdown path in that field. Use the arrows to switch
+  fields, Enter to save, and Esc to cancel. Select an agent and press `r` to run
+  the card using its title and description. Commit the file beforehand if you
+  link a specification. Harpy records the outcome on the card.
+  Use `[` and `]` to move the card after reviewing the outcome.
+- **Terminal colors** distinguish file types, Git statuses, board columns,
+  and feedback. Set `NO_COLOR=1` to use text markers and labels alone.
 - **`/verify`** runs Dart analysis and tests in the open workspace.
   Use `/checks` to reopen the results.
 
-The same checks are available from the shell, including machine-readable
-results for scripts.
+The shell provides offline project metadata and verification results,
+including machine-readable output for scripts.
 
 ```bash
+harpy inspect --json
 harpy verify
 harpy verify --json
 ```
+
+Preview a committed Harpy Spec task with
+`harpy spec plan <manifest> --json --ref <reviewed-commit>`. The plan records
+the Git revision, the hashes of the task documents, the workspace policy,
+and the registered checks mapped to each scenario. See the
+[Harpy Spec contract](openspec/changes/define-harpy-spec/design.md) for the
+manifest and registry formats.
 
 ## 🏗 Project Structure
 
@@ -899,10 +988,8 @@ export JWT_SECRET=super-secret-key
 ## 📋 TODO
 
 ### High Priority
-- [ ] **Complete Redis Adapter Implementation**
-  - Replace stub implementation with full Redis client integration
-  - Add support for all Redis data types (Strings, Lists, Sets, Sorted Sets, Hashes)
-  - Implement Redis-specific features (Pub/Sub, Lua scripts, Streams)
+- [ ] **Extend Redis support**
+  - Add explicit transactions, Pub/Sub, and streaming support
   - Add connection pooling and cluster support
   - Comprehensive testing suite
 

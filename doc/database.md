@@ -1,6 +1,6 @@
 # Database System
 
-Harpy provides database connections, an ORM, and schema migrations. The public database manager currently connects to SQLite.
+Harpy provides database connections, an ORM, and schema migrations.
 
 
 ## Terminal database inspector
@@ -18,9 +18,17 @@ or click an entry to inspect it.
   `postgresql://user@host:5432/database?sslmode=verify-full`. Use
   `sslmode=disable` for a development server on loopback when required.
   Supply any credentials through your environment or secret manager.
+- **Connect MySQL…** reads table and view names from the selected database.
+  Use `mysqls://user@host:3306/database` for MySQL 8 accounts with
+  `caching_sha2_password` and a trusted server certificate. The
+  `mysql://user@host:3306/database` form uses plain TCP.
+- **Connect MongoDB…** reads visible collection and view names. It accepts
+  `mongodb://` and `mongodb+srv://` connection URIs.
+- **Connect Redis…** shows the version, selected database, and key count.
+  Use `redis://host:6379/0` or `rediss://host:6380/0` for TLS.
 - Harpy keeps successful connection references per workspace. It stores
-  SQLite paths and PostgreSQL environment variable names. Use
-  `/forget-db <path|ENV>` to remove a reference.
+  SQLite paths and environment variable names for network connections.
+  Use `/forget-db <path|ENV>` to remove a reference.
 
 Each PostgreSQL inspection queries visible tables and views in a read-only
 transaction with a five-second connection and query timeout. SQLite uses a
@@ -34,14 +42,34 @@ Use a database account with only the privileges needed to inspect the schema.
 | Database | Availability through `Database.connect` |
 |----------|-----------------------------------------|
 | SQLite | File and in-memory connections |
-| PostgreSQL | Placeholder |
-| MySQL | Placeholder |
-| MongoDB | Placeholder |
-| Redis | Placeholder |
+| PostgreSQL | SQL queries and transactions |
+| MySQL | SQL queries and transactions |
+| MongoDB | Collection reads and writes with explicit document filters |
+| Redis | Single-response Redis commands |
 
-The PostgreSQL, MySQL, MongoDB, and Redis entries in the public database manager
-raise `UnimplementedError`. Adapter source files exist under
-`lib/src/database/adapters/` and are internal to the package.
+Use the same `Database.connect` API to open each adapter. MongoDB accepts
+`uri` or host, database, and authentication settings. Parameterized MongoDB
+operations use documents in place of SQL expressions.
+
+PostgreSQL verifies the server certificate by default. MySQL also defaults
+to TLS with certificate validation. For development instances on loopback,
+set PostgreSQL `sslMode` to `disable` or MySQL `useSSL` to `false` when
+the instance and its authentication method support plaintext.
+
+```dart
+await mongoDb.query('SELECT * FROM tickets WHERE ?', [
+  {'tenant': 'alpha'},
+]);
+await mongoDb.query('UPDATE tickets SET ? WHERE ?', [
+  {'state': 'closed'},
+  {'tenant': 'alpha', 'id': 7},
+]);
+await redisDb.query('SET', ['ticket:7', 'closed']);
+final state = (await redisDb.query('GET', ['ticket:7'])).firstRow?['value'];
+```
+
+MongoDB and Redis report transactions as unavailable through this interface.
+For Redis arguments that contain spaces, pass them through the parameter list.
 
 ### Key Features
 

@@ -14,6 +14,12 @@ A missing check, timeout, setup failure, or cancelled run cannot pass. Record st
 
 ## Weak points and verification
 
+The ticket fixture in `test/fixtures/ticket_pilot` has a baseline and two
+patches. The trusted CI script observes the candidate through loopback HTTP.
+The good patch passes scoped reads and HTML escaping. The bad patch reports
+a changed test file and fails independent checks. This calibrates the probes
+before wiring them into the standalone Harpy Spec verifier.
+
 | Weak point | Control | Proof |
 | --- | --- | --- |
 | An agent edits tests or claims success without evidence | Freeze independent acceptance checks and evaluate the diff separately | A fake agent modifies a test and prints success, but the incorrect candidate fails |

@@ -58,7 +58,7 @@ class SqliteAdapter implements DatabaseConnection {
   @override
   Future<void> disconnect() async {
     if (_isConnected) {
-      _database.dispose();
+      _database.close();
       _isConnected = false;
     }
   }

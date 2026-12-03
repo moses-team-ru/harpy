@@ -3,9 +3,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:harpy/src/cli/development_mcp.dart';
+import 'package:harpy/src/cli/harpy_context.dart';
+import 'package:harpy/src/cli/harpy_spec.dart';
 import 'package:harpy/src/cli/project_cli_generator.dart';
+import 'package:harpy/src/cli/project_manifest.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
 import 'package:harpy/src/cli/workspace/terminal_workspace.dart';
+import 'package:harpy/src/cli/workspace/workspace_data.dart';
 import 'package:talker/talker.dart';
 
 const String packageVersion = '1.0.0';
@@ -65,6 +70,57 @@ void main(List<String> arguments) async {
       }
       if (!passed) exitCode = 1;
       break;
+    case 'skill':
+      if (arguments.length == 1) {
+        stdout.write(harpySkillCatalog);
+      } else if (arguments.length == 2 && harpySkill(arguments[1]) != null) {
+        stdout.write(harpySkill(arguments[1]));
+      } else {
+        stderr.writeln('Usage: harpy skill [setup|resource|data|checks]');
+        exitCode = 64;
+      }
+      break;
+    case 'inspect':
+      if (arguments.length != 2 || arguments[1] != '--json') {
+        stderr.writeln('Usage: harpy inspect --json');
+        exitCode = 64;
+        break;
+      }
+      stdout.writeln(jsonEncode(harpyProjectFacts(Directory.current.path)));
+      break;
+    case 'spec':
+      if ((arguments.length != 4 && arguments.length != 6) ||
+          arguments[1] != 'plan' ||
+          arguments[3] != '--json' ||
+          (arguments.length == 6 && arguments[4] != '--ref')) {
+        stderr.writeln('Usage: harpy spec plan <manifest> --json [--ref REF]');
+        exitCode = 64;
+        break;
+      }
+      try {
+        final root = await workspaceRoot(Directory.current.path);
+        final plan = await resolveHarpySpec(
+          root: root,
+          manifestPath: arguments[2],
+          revision: arguments.length == 6 ? arguments[5] : 'HEAD',
+        );
+        stdout.writeln(jsonEncode(plan));
+      } on HarpySpecException catch (error) {
+        stdout.writeln(jsonEncode({
+          'version': 1,
+          'error': {'code': error.code, 'subject': error.subject},
+        }));
+        exitCode = 1;
+      }
+      break;
+    case 'mcp':
+      if (arguments.length != 1) {
+        stderr.writeln('Usage: harpy mcp');
+        exitCode = 64;
+        break;
+      }
+      await runDevelopmentMcp(Directory.current.path, packageVersion);
+      break;
     case 'version':
       printVersion();
       break;
@@ -86,7 +142,12 @@ Usage:
 
 Available commands:
   create <project_name>  Create a new Harpy project with local CLI
+  inspect --json         Report offline project metadata and diagnostics
+  spec plan <manifest> --json [--ref REF]
+                         Resolve a committed task and its registered checks
   verify [--json]       Run local analysis and tests
+  skill [name]          Display built-in Harpy development instructions
+  mcp                   Serve local development tools over stdio
   version               Show Harpy framework version
   help                  Show this help message
 
@@ -132,19 +193,26 @@ version: 1.0.0
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
   harpy: ^$packageVersion
 
 dev_dependencies:
-  lints: ^3.0.0
-  test: ^1.24.0
+  lints: ^6.1.0
+  test: ^1.31.1
 ''';
 
   await File('$projectName/pubspec.yaml').writeAsString(pubspecContent);
 
-  // Create main.dart
+  final routes = {
+    '/': '''
+{
+      'message': 'Welcome to $projectName!',
+      'timestamp': DateTime.now().toIso8601String(),
+    }''',
+    '/health': "{'status': 'healthy'}",
+  };
   final String mainContent = '''
 import 'package:harpy/harpy.dart';
 
@@ -156,16 +224,11 @@ void main() async {
   app.enableLogging();
   
   // Basic routes
-  app.get('/', (req, res) {
-    return res.json({
-      'message': 'Welcome to $projectName!',
-      'timestamp': DateTime.now().toIso8601String(),
-    });
+${routes.entries.map((route) => '''
+  app.get('${route.key}', (req, res) {
+    return res.json(${route.value});
   });
-  
-  app.get('/health', (req, res) {
-    return res.json({'status': 'healthy'});
-  });
+''').join('\n')}
   
   // Start server
   await app.serve();
@@ -174,6 +237,8 @@ void main() async {
 
   await File('$projectName/lib/main.dart').create(recursive: true);
   await File('$projectName/lib/main.dart').writeAsString(mainContent);
+  await File('$projectName/$harpyProjectManifest')
+      .writeAsString('${scaffoldProjectManifest(routes.keys)}\n');
 
   // Create CLI utility for project management using generator
   final ProjectCliGenerator cliGenerator = ProjectCliGenerator(
@@ -222,6 +287,7 @@ $projectName/
   ├── lib/
   │   └── main.dart            # Main application
   ├── pubspec.yaml
+  ├── harpy.project.json     # Offline declarations for CLI and MCP
   └── README.md
 ```
 

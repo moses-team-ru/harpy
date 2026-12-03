@@ -1,6 +1,6 @@
 ## 1. Independent verifier
 
-- [ ] 1.1 Build a test fixture and known-good and known-bad ticket patches against a reviewed baseline.
+- [x] 1.1 Build a test fixture and known-good and known-bad ticket patches against a reviewed baseline.
 - [ ] 1.2 Implement standalone verification with a frozen check bundle and reports keyed by scenario.
 - [ ] 1.3 Verify that modified test files, missing checks, and failed setup cannot yield a passing verdict.
 

@@ -1,22 +1,71 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:harpy/src/database/database.dart';
+import 'package:mongo_dart/mongo_dart.dart' as mongo;
 import 'package:path/path.dart' as path;
 import 'package:postgres/postgres.dart' as pg;
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' hide Database;
 
 /// A database file or an environment variable holding a connection URI.
 typedef WorkspaceDatabase = ({String engine, String source});
+
+/// Connection engines and labels shown by the workspace inspector.
+const workspaceDatabaseEngines = {
+  'sqlite': 'SQLite',
+  'postgres': 'PostgreSQL',
+  'mysql': 'MySQL',
+  'mongo': 'MongoDB',
+  'redis': 'Redis',
+};
 
 /// Validates connection references without resolving or persisting credentials.
 WorkspaceDatabase? workspaceDatabase(String engine, String source) {
   if (engine == 'sqlite' && path.isAbsolute(source)) {
     return (engine: engine, source: source);
   }
-  if (engine == 'postgres' &&
+  final normalized = switch (engine) {
+    'postgresql' => 'postgres',
+    'mongodb' => 'mongo',
+    _ => engine,
+  };
+  if (normalized != 'sqlite' &&
+      workspaceDatabaseEngines.containsKey(normalized) &&
       RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(source)) {
-    return (engine: engine, source: source);
+    return (engine: normalized, source: source);
   }
   return null;
+}
+
+/// Opens a dedicated connection and returns bounded database metadata.
+Future<String> inspectWorkspaceDatabase(WorkspaceDatabase database) async {
+  final (engine: engine, source: source) = database;
+  if (engine == 'sqlite') return inspectSqlite(source);
+  final raw = Platform.environment[source];
+  if (raw == null || raw.isEmpty) {
+    throw FormatException('Set $source before starting Harpy.');
+  }
+  if (engine == 'postgres') return _inspectPostgres(raw);
+
+  final label = workspaceDatabaseEngines[engine]!;
+  try {
+    final rows = switch (engine) {
+      'mysql' => await _inspectMysql(raw),
+      'mongo' => await _inspectMongo(raw),
+      'redis' => await _inspectRedis(raw),
+      _ => throw const FormatException('Unsupported database engine.'),
+    };
+    return [
+      '$label · read-only',
+      '',
+      if (rows.isEmpty) 'No visible objects found.',
+      ...rows,
+    ].join('\n');
+  } on Object {
+    throw FormatException(
+      'Unable to inspect $label. Check the URI, connectivity, and permissions.',
+    );
+  }
 }
 
 /// Reads a bounded SQLite schema preview with a read-only handle.
@@ -34,8 +83,10 @@ String inspectSqlite(String filename) {
         "SELECT name, type FROM sqlite_schema WHERE type IN ('table', 'view') "
         "AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 100",
       );
-      final hasMigrations = objects.any((object) =>
-          object['type'] == 'table' && object['name'] == '_harpy_migrations');
+      final hasMigrations = objects.any(
+        (object) =>
+            object['type'] == 'table' && object['name'] == '_harpy_migrations',
+      );
       return [
         'SQLite · read-only',
         '',
@@ -51,20 +102,14 @@ String inspectSqlite(String filename) {
         ],
       ].join('\n');
     } finally {
-      database.dispose();
+      database.close();
     }
   } on SqliteException {
     throw const FormatException('Unable to inspect this SQLite database.');
   }
 }
 
-/// Inspects visible tables and views using a dedicated PostgreSQL connection.
-Future<String> inspectPostgres(String variable) async {
-  final raw = Platform.environment[variable];
-  if (raw == null || raw.isEmpty) {
-    throw FormatException('Set $variable before starting Harpy.');
-  }
-
+Future<String> _inspectPostgres(String raw) async {
   try {
     final uri = Uri.tryParse(raw);
     if (uri == null ||
@@ -101,8 +146,9 @@ Future<String> inspectPostgres(String variable) async {
       ),
       settings: pg.ConnectionSettings(
         applicationName: 'harpy-workspace',
-        sslMode:
-            sslMode == 'disable' ? pg.SslMode.disable : pg.SslMode.verifyFull,
+        sslMode: sslMode == 'disable'
+            ? pg.SslMode.disable
+            : pg.SslMode.verifyFull,
         connectTimeout: const Duration(seconds: 5),
         queryTimeout: const Duration(seconds: 5),
       ),
@@ -132,4 +178,120 @@ Future<String> inspectPostgres(String variable) async {
       'Unable to inspect PostgreSQL. Check connectivity, permissions, and TLS.',
     );
   }
+}
+
+const _metadataTimeout = Duration(seconds: 5);
+
+Future<List<String>> _inspectMysql(String raw) async {
+  final endpoint = _networkUri(raw, {'mysql', 'mysqls'});
+  final config = _networkConfig(endpoint, 'mysql');
+  final databaseName = endpoint.pathSegments.singleOrNull;
+  if (databaseName == null ||
+      databaseName.isEmpty ||
+      config['username'] == null) {
+    throw const FormatException('MySQL requires a user and database name.');
+  }
+  final database = await Database.connect({
+    ...config,
+    'database': databaseName,
+    'timeout': _metadataTimeout.inSeconds,
+    'useSSL': endpoint.scheme == 'mysqls',
+  });
+  try {
+    final result = await database.query('''
+      SELECT TABLE_TYPE AS kind, TABLE_NAME AS name
+      FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = DATABASE()
+      ORDER BY TABLE_NAME
+      LIMIT 100
+    ''');
+    return [
+      for (final row in result.rows)
+        '${_metadataText(row['kind'])}  ${_metadataText(row['name'])}',
+    ];
+  } finally {
+    await database.close();
+  }
+}
+
+String _metadataText(Object? value) => value is List<int>
+    ? utf8.decode(value, allowMalformed: true)
+    : value.toString();
+
+Future<List<String>> _inspectMongo(String raw) async {
+  if (!raw.startsWith('mongodb://') && !raw.startsWith('mongodb+srv://')) {
+    throw const FormatException('Use a MongoDB connection URI.');
+  }
+  final database = await mongo.Db.create(raw).timeout(_metadataTimeout);
+  try {
+    await database.open().timeout(_metadataTimeout);
+    final collections = await database
+        .modernListCollections(
+          rawOptions: {
+            'nameOnly': true,
+            'authorizedCollections': true,
+            'maxTimeMS': _metadataTimeout.inMilliseconds,
+          },
+        )
+        .take(100)
+        .toList()
+        .timeout(_metadataTimeout);
+    return [
+      for (final entry in collections)
+        if (entry case {'name': final String name, 'type': final String type})
+          '$type  $name',
+    ];
+  } finally {
+    await database.close().timeout(_metadataTimeout);
+  }
+}
+
+Future<List<String>> _inspectRedis(String raw) async {
+  final endpoint = _networkUri(raw, {'redis', 'rediss'});
+  final index = endpoint.pathSegments.singleOrNull;
+  final databaseNumber = index == null || index.isEmpty ? 0 : int.parse(index);
+  final database = await Database.connect({
+    ..._networkConfig(endpoint, 'redis'),
+    'database': databaseNumber,
+    'connectTimeout': _metadataTimeout.inSeconds,
+    'queryTimeout': _metadataTimeout.inSeconds,
+    'useSSL': endpoint.scheme == 'rediss',
+  });
+  try {
+    final info = await database.getInfo();
+    final size = await database.query('DBSIZE');
+    return [
+      if (info['version'] case final String version?) 'Version  $version',
+      'Database  $databaseNumber',
+      if (size.firstRow?['value'] case final int count) 'Keys  $count',
+    ];
+  } finally {
+    await database.close();
+  }
+}
+
+Uri _networkUri(String value, Set<String> schemes) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      !schemes.contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.pathSegments.length > 1) {
+    throw const FormatException('Invalid database connection URI.');
+  }
+  return uri;
+}
+
+Map<String, Object> _networkConfig(Uri uri, String type) {
+  final credentials = uri.userInfo.split(':');
+  return {
+    'type': type,
+    'host': uri.host,
+    if (uri.hasPort) 'port': uri.port,
+    if (credentials.first.isNotEmpty)
+      'username': Uri.decodeComponent(credentials.first),
+    if (credentials.length > 1)
+      'password': Uri.decodeComponent(credentials.skip(1).join(':')),
+  };
 }

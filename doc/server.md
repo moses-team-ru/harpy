@@ -395,23 +395,23 @@ RUN dart pub get
 # Copy source code
 COPY . .
 
-# Compile application
-RUN dart compile exe bin/main.dart -o bin/server
+# Build the executable and its native libraries
+RUN dart build cli -t bin/main.dart -o /app/release
 
 # Create runtime image
 FROM scratch
 COPY --from=build /runtime/ /
-COPY --from=build /app/bin/server /app/bin/
+COPY --from=build /app/release/bundle/ /app/
 
 # Expose port
 EXPOSE 3000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/app/bin/server", "--health-check"]
+  CMD ["/app/bin/main", "--health-check"]
 
 # Start server
-ENTRYPOINT ["/app/bin/server"]
+ENTRYPOINT ["/app/bin/main"]
 ```
 
 ### Docker Compose

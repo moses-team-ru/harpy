@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:harpy/src/cli/harpy_context.dart';
 import 'package:harpy/src/cli/startup_mark.dart';
 import 'package:harpy/src/cli/workspace/agent_session.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
@@ -13,6 +14,8 @@ import 'package:harpy/src/cli/workspace/workspace_tasks.dart';
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
+part 'workspace_preview.dart';
+part 'workspace_preview_syntax.dart';
 
 /// Opens Harpy's interactive workspace in the current terminal.
 Future<void> runTerminalWorkspace({
@@ -26,11 +29,154 @@ enum _Panel { project, composer, agents, board, git, database }
 
 enum _ProjectSection { workspaces, files }
 
+enum _ChatRole { user, agent, system }
+
+enum _TurnResult { finished, failed, cancelled }
+
+typedef _ChatMessage = ({_ChatRole role, String text});
+
+enum _SlashCommand {
+  project('/project'),
+  worktrees('/worktrees'),
+  find('/find'),
+  files('/files'),
+  agents('/agents'),
+  skill('/skill'),
+  board('/board'),
+  add('/add'),
+  taskSpec('/task-spec'),
+  taskRun('/task-run'),
+  git('/git'),
+  db('/db'),
+  connect('/connect'),
+  forgetDb('/forget-db'),
+  draft('/draft'),
+  clear('/clear'),
+  stop('/stop'),
+  candidate('/candidate'),
+  newSession('/new'),
+  verify('/verify'),
+  checks('/checks'),
+  refresh('/refresh'),
+  quit('/quit'),
+  help('/help');
+
+  const _SlashCommand(this.text);
+  final String text;
+
+  static final byText = {for (final command in values) command.text: command};
+}
+
+class _TextInput {
+  _TextInput([this.text = '']) : cursor = text.runes.length;
+
+  String text;
+  int cursor;
+  List<String> _matches = const [];
+  int _match = -1;
+
+  void complete(List<String> Function(String) suggestions) {
+    if (cursor != text.runes.length) return;
+    if (_matches.isEmpty) {
+      _matches = suggestions(text).where((match) => match != text).toList();
+      _match = -1;
+    }
+    if (_matches.isEmpty) return;
+    _match = (_match + 1) % _matches.length;
+    text = _matches[_match];
+    cursor = text.runes.length;
+    if (_matches.length == 1 && text.endsWith(path.separator)) {
+      _matches = const [];
+    }
+  }
+
+  void insert(String value) {
+    if (text.length >= 2000) return;
+    _matches = const [];
+    final runes = text.runes.toList()..insertAll(cursor, value.runes);
+    text = String.fromCharCodes(runes);
+    cursor += value.runes.length;
+  }
+
+  void key(String key) {
+    _matches = const [];
+    switch (key) {
+      case '\x7f':
+      case '\b':
+        if (cursor == 0) return;
+        final runes = text.runes.toList()..removeAt(--cursor);
+        text = String.fromCharCodes(runes);
+      case '\x1b[3~':
+        final runes = text.runes.toList();
+        if (cursor < runes.length) {
+          text = String.fromCharCodes(runes..removeAt(cursor));
+        }
+      case '\x15':
+        text = '';
+        cursor = 0;
+      case '\x01':
+      case '\x1b[H':
+      case '\x1b[1~':
+        cursor = 0;
+      case '\x05':
+      case '\x1b[F':
+      case '\x1b[4~':
+        cursor = text.runes.length;
+      case '\x1b[D':
+        cursor = max(0, cursor - 1);
+      case '\x1b[C':
+        cursor = min(text.runes.length, cursor + 1);
+      default:
+        if (key.runes.first >= 32 && !key.startsWith('\x1b')) insert(key);
+    }
+  }
+}
+
+enum _CardField {
+  title('Title *'),
+  description('Description'),
+  spec('Spec file');
+
+  const _CardField(this.label);
+  final String label;
+}
+
+class _CardEditor {
+  _CardEditor(this.task, this.field)
+    : title = _TextInput(task?.title ?? ''),
+      description = _TextInput(task?.description ?? ''),
+      spec = _TextInput(task?.spec ?? '');
+
+  final WorkspaceTask? task;
+  final _TextInput title;
+  final _TextInput description;
+  final _TextInput spec;
+  _CardField field;
+  String? error;
+
+  _TextInput get input => value(field);
+
+  _TextInput value(_CardField field) => switch (field) {
+    _CardField.title => title,
+    _CardField.description => description,
+    _CardField.spec => spec,
+  };
+
+  void step(int direction) => focus(
+    _CardField.values[(field.index + direction) % _CardField.values.length],
+  );
+
+  void focus(_CardField value) {
+    field = value;
+    error = null;
+  }
+}
+
 class _Project {
   _Project(this.root)
-      : files = workspaceFiles(root, '.'),
-        board = WorkspaceBoard(root),
-        settings = WorkspaceSettings(root);
+    : files = workspaceFiles(root, '.'),
+      board = WorkspaceBoard(root),
+      settings = WorkspaceSettings(root);
 
   final String root;
   String get name => path.basename(root);
@@ -55,19 +201,27 @@ class _Project {
   int? selectedAgent;
   DevelopmentSession? developmentSession;
   bool agentRunning = false;
-  bool awaitingReply = false;
+  String agentActivity = 'Waiting for reply';
+  String? selectedSkill;
   final agentClock = Stopwatch();
   bool cancelRequested = false;
-  final conversation = <String>[];
+  final conversation = <_ChatMessage>[];
   int conversationScroll = 0;
+  _TurnResult? turnResult;
   LocalVerification? verification;
+  String? runningCheck;
   List<LocalCheck>? checks;
-  String input = '';
-  int cursor = 0;
+  _TextInput composer = _TextInput();
+  _CardEditor? cardEditor;
   String draft = '';
   final attachments = <String>[];
   String? previewTitle;
-  List<String> preview = [];
+  String preview = '';
+  _PreviewFormat previewFormat = _PreviewFormat.text;
+  WorkspaceChange? previewChange;
+  bool previewIsDiff = false;
+  int previewWidth = 0;
+  List<_Line> previewRows = [];
 }
 
 class _TerminalWorkspace {
@@ -99,6 +253,7 @@ class _TerminalWorkspace {
   List<WorkspaceAgent> _agents = workspaceAgents();
   final _hits = <_Hit>[];
   var _paletteOpen = false;
+  var _helpOpen = false;
   var _paletteQuery = '';
   var _paletteCursor = 0;
   final _closed = Completer<void>();
@@ -109,10 +264,13 @@ class _TerminalWorkspace {
   var _centerPanel = _Panel.composer;
   var _projectSection = _ProjectSection.files;
   var _rightPanel = _Panel.git;
-  static const _databaseActions = ['Open SQLite file…', 'Connect PostgreSQL…'];
+  static final _databaseActions = workspaceDatabaseEngines.keys.toList(
+    growable: false,
+  );
   var _notice = 'Local mode · /verify runs checks';
   var _keys = '';
   var _pasting = false;
+  var _previewRequest = 0;
   Timer? _escapeTimer;
   Timer? _activityTimer;
 
@@ -122,6 +280,10 @@ class _TerminalWorkspace {
     final project = _Project(root);
     try {
       final settings = project.settings.read();
+      final savedSkill = settings['skill'];
+      if (savedSkill is String && harpySkill(savedSkill) != null) {
+        project.selectedSkill = savedSkill;
+      }
       final agent = _agents.indexWhere(
         (agent) => agent.executable == settings['agent'],
       );
@@ -166,19 +328,24 @@ class _TerminalWorkspace {
   }
 
   void _restoreRightPanel() {
-    _rightPanel =
-        _project.rightPanel == 'database' ? _Panel.database : _Panel.git;
+    _rightPanel = _project.rightPanel == 'database'
+        ? _Panel.database
+        : _Panel.git;
   }
 
   List<String> get _databaseEntries => [
-        ..._databaseActions,
-        for (final connection in _project.connections)
-          if (connection.engine == 'sqlite')
-            'SQLite · ${path.basename(connection.source)}'
-          else
-            'PostgreSQL · ${connection.source}',
-        for (final file in _project.databases) file.path,
-      ];
+    for (final engine in _databaseActions)
+      if (engine == 'sqlite')
+        'Open SQLite file…'
+      else
+        'Connect ${workspaceDatabaseEngines[engine]}…',
+    for (final connection in _project.connections)
+      if (connection.engine == 'sqlite')
+        'SQLite · ${path.basename(connection.source)}'
+      else
+        '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}',
+    for (final file in _project.databases) file.path,
+  ];
 
   Future<void> run() async {
     final echo = stdin.echoMode;
@@ -192,21 +359,24 @@ class _TerminalWorkspace {
       );
 
       if (!Platform.isWindows) {
-        _subscriptions
-            .add(ProcessSignal.sigwinch.watch().listen((_) => _draw()));
+        _subscriptions.add(
+          ProcessSignal.sigwinch.watch().listen((_) => _draw()),
+        );
         for (final signal in [
           ProcessSignal.sigint,
           ProcessSignal.sigterm,
           ProcessSignal.sighup,
         ]) {
-          _subscriptions.add(signal.watch().listen((_) {
-            if (signal == ProcessSignal.sigint && _project.agentRunning) {
-              _stopAgent(_project);
-              _draw();
-            } else {
-              _exit();
-            }
-          }));
+          _subscriptions.add(
+            signal.watch().listen((_) {
+              if (signal == ProcessSignal.sigint && _project.agentRunning) {
+                _stopAgent(_project);
+                _draw();
+              } else {
+                _exit();
+              }
+            }),
+          );
         }
       }
       _subscriptions.add(
@@ -267,8 +437,9 @@ class _TerminalWorkspace {
     _keys += data;
     while (_keys.isNotEmpty && !_closed.isCompleted) {
       if (_keys.startsWith('\x1b[<')) {
-        final mouse =
-            RegExp(r'^\x1b\[<(\d+);(\d+);(\d+)([Mm])').firstMatch(_keys);
+        final mouse = RegExp(
+          r'^\x1b\[<(\d+);(\d+);(\d+)([Mm])',
+        ).firstMatch(_keys);
         if (mouse == null) {
           if (_keys.length < 32) break;
           _keys = '';
@@ -276,8 +447,11 @@ class _TerminalWorkspace {
         }
         _keys = _keys.substring(mouse.end);
         if (!_pasting && mouse.group(4) == 'M') {
-          _mouse(int.parse(mouse.group(1)!), int.parse(mouse.group(2)!),
-              int.parse(mouse.group(3)!));
+          _mouse(
+            int.parse(mouse.group(1)!),
+            int.parse(mouse.group(2)!),
+            int.parse(mouse.group(3)!),
+          );
         }
         continue;
       }
@@ -311,8 +485,13 @@ class _TerminalWorkspace {
         break;
       }
       if (_pasting) {
-        if (_panel == _Panel.composer && (rune >= 32 || key == '\n')) {
-          _append(key == '\n' ? ' ' : key);
+        if (!_paletteOpen && !_helpOpen && (rune >= 32 || key == '\n')) {
+          final input = _panel == _Panel.board
+              ? _project.cardEditor?.input
+              : _panel == _Panel.composer
+              ? _project.composer
+              : null;
+          input?.insert(key == '\n' ? ' ' : key);
         }
       } else {
         _key(key);
@@ -322,6 +501,22 @@ class _TerminalWorkspace {
   }
 
   void _key(String key) {
+    if (key == '\x07') {
+      _helpOpen = !_helpOpen;
+      return;
+    }
+    final editing = _panel == _Panel.board ? _project.cardEditor : null;
+    if (key != '\x03' && key != '\x04' && key != '\x11') {
+      if (_helpOpen) {
+        if (key == '\x1b') _helpOpen = false;
+        if (key == '\x10') _openPalette();
+        return;
+      }
+      if (!_paletteOpen && editing != null) {
+        _cardKey(editing, key);
+        return;
+      }
+    }
     if (_paletteOpen && key != '\x03' && key != '\x04' && key != '\x11') {
       _paletteKey(key);
       return;
@@ -339,14 +534,18 @@ class _TerminalWorkspace {
         _exit();
         return;
       case '\t':
+        if (_panel == _Panel.composer &&
+            _project.composer.text.startsWith('/')) {
+          _project.composer.complete(_commandChoices);
+          return;
+        }
+        _focus(_Panel.values[(_panel.index + 1) % _Panel.values.length]);
+        return;
       case '\x1b[Z':
-        final step = key == '\t' ? 1 : -1;
-        _focus(_Panel.values[(_panel.index + step) % _Panel.values.length]);
+        _focus(_Panel.values[(_panel.index - 1) % _Panel.values.length]);
         return;
       case '\x10':
-        _paletteOpen = true;
-        _paletteQuery = '';
-        _paletteCursor = 0;
+        _openPalette();
         return;
       case '\x0f':
         _focusProject(_ProjectSection.workspaces);
@@ -357,6 +556,16 @@ class _TerminalWorkspace {
       case '\x12':
         _notice = 'Refreshing workspace';
         unawaited(_refresh(_project));
+        return;
+      case '\x14':
+        if ((_panel, _project.previewChange) case (
+          _Panel.composer,
+          final change?,
+        )) {
+          unawaited(
+            _openGitChange(_project, change, diff: !_project.previewIsDiff),
+          );
+        }
         return;
       case '\x1b':
         _clearPreview();
@@ -373,9 +582,7 @@ class _TerminalWorkspace {
       case '\x1b[D':
       case '\x1b[C':
         if (_panel == _Panel.composer) {
-          final delta = key == '\x1b[D' ? -1 : 1;
-          _project.cursor =
-              (_project.cursor + delta).clamp(0, _project.input.runes.length);
+          _project.composer.key(key);
         } else if (key == '\x1b[D') {
           if (_panel == _Panel.project &&
               _projectSection == _ProjectSection.files) {
@@ -392,26 +599,7 @@ class _TerminalWorkspace {
     }
 
     if (_panel == _Panel.composer) {
-      final project = _project;
-      if (key == '\x7f' || key == '\b') {
-        if (project.cursor > 0) {
-          final runes = project.input.runes.toList()
-            ..removeAt(project.cursor - 1);
-          project
-            ..input = String.fromCharCodes(runes)
-            ..cursor = project.cursor - 1;
-        }
-      } else if (key == '\x15') {
-        project
-          ..input = ''
-          ..cursor = 0;
-      } else if (key == '\x01' || key == '\x1b[H' || key == '\x1b[1~') {
-        project.cursor = 0;
-      } else if (key == '\x05' || key == '\x1b[F' || key == '\x1b[4~') {
-        project.cursor = project.input.runes.length;
-      } else if (key.runes.first >= 32 && !key.startsWith('\x1b')) {
-        _append(key);
-      }
+      _project.composer.key(key);
     } else if ((_panel == _Panel.project &&
             _projectSection == _ProjectSection.files) &&
         key == 'a') {
@@ -419,7 +607,15 @@ class _TerminalWorkspace {
     } else if (_panel == _Panel.board) {
       switch (key) {
         case 'n':
-          _prepare('/add ');
+          _editCard(null);
+        case 'e':
+          _editCard(_selectedTask);
+        case 's':
+          if (_selectedTask case final task?) {
+            _editCard(task, field: _CardField.spec);
+          }
+        case 'r':
+          unawaited(_runTask());
         case '[':
           _moveTask(-1);
         case ']':
@@ -428,19 +624,10 @@ class _TerminalWorkspace {
     }
   }
 
-  void _append(String input) {
-    final project = _project;
-    if (project.input.length >= 2000) return;
-    final runes = project.input.runes.toList()
-      ..insertAll(project.cursor, input.runes);
-    project
-      ..input = String.fromCharCodes(runes)
-      ..cursor += input.runes.length;
-  }
-
   void _focus(_Panel panel) {
     _panel = panel;
     _paletteOpen = false;
+    _helpOpen = false;
     if (panel == _Panel.composer ||
         panel == _Panel.agents ||
         panel == _Panel.board) {
@@ -484,28 +671,37 @@ class _TerminalWorkspace {
           _project.fileIndex = move(_project.fileIndex, _project.files.length);
         }
       case _Panel.git:
-        _project.changeIndex =
-            move(_project.changeIndex, _project.git.changes.length);
+        _project.changeIndex = move(
+          _project.changeIndex,
+          _project.git.changes.length,
+        );
       case _Panel.database:
-        _project.databaseIndex =
-            move(_project.databaseIndex, _databaseEntries.length);
+        _project.databaseIndex = move(
+          _project.databaseIndex,
+          _databaseEntries.length,
+        );
       case _Panel.agents:
         _project.agentCursor = move(_project.agentCursor, _agents.length + 1);
       case _Panel.board:
         final tasks = _orderedTasks;
-        final selected =
-            tasks.indexWhere((task) => task.id == _project.taskCursor);
+        final selected = tasks.indexWhere(
+          (task) => task.id == _project.taskCursor,
+        );
         if (tasks.isNotEmpty) {
           _project.taskCursor = tasks[move(max(0, selected), tasks.length)].id;
         }
       case _Panel.composer:
         final project = _project;
         if (project.previewTitle != null) {
-          project.previewOffset =
-              move(project.previewOffset, project.preview.length);
+          project.previewOffset = move(
+            project.previewOffset,
+            project.previewRows.length,
+          );
         } else {
-          project.conversationScroll = (project.conversationScroll - delta)
-              .clamp(0, project.conversation.length);
+          project.conversationScroll = max(
+            0,
+            project.conversationScroll - delta,
+          );
         }
     }
   }
@@ -524,28 +720,27 @@ class _TerminalWorkspace {
         if (file.directory) {
           _browse(file.path);
         } else {
-          _show(file.path, workspaceFilePreview(project.root, file.path));
+          _showFile(project, file.path);
         }
       case _Panel.git:
         if (project.git.changes.isEmpty) return;
-        final change = project.git.changes[
-            project.changeIndex.clamp(0, project.git.changes.length - 1)];
-        final diff = await workspaceDiff(project.root, change);
-        if (!_closed.isCompleted && identical(project, _project)) {
-          _show('Diff · ${change.path}', diff);
-        }
+        final change =
+            project.git.changes[project.changeIndex.clamp(
+              0,
+              project.git.changes.length - 1,
+            )];
+        await _openGitChange(project, change);
       case _Panel.database:
-        final index =
-            project.databaseIndex.clamp(0, _databaseEntries.length - 1);
+        final index = project.databaseIndex.clamp(
+          0,
+          _databaseEntries.length - 1,
+        );
         if (index < _databaseActions.length) {
-          if (index == 0) {
-            _notice = 'Enter the path to an existing SQLite file.';
-            _prepare('/connect sqlite ');
-          } else {
-            _notice =
-                'Enter the name of the variable that holds the PostgreSQL URI.';
-            _prepare('/connect postgres ');
-          }
+          final engine = _databaseActions[index];
+          _notice = engine == 'sqlite'
+              ? 'Enter the path to an existing SQLite file.'
+              : 'Enter the name of the variable that holds the ${workspaceDatabaseEngines[engine]} URI.';
+          _prepare('/connect $engine ');
         } else if (index <
             _databaseActions.length + project.connections.length) {
           await _inspectDatabase(
@@ -553,25 +748,20 @@ class _TerminalWorkspace {
             project.connections[index - _databaseActions.length],
           );
         } else {
-          final entry = project.databases[
-              index - _databaseActions.length - project.connections.length];
+          final entry =
+              project.databases[index -
+                  _databaseActions.length -
+                  project.connections.length];
           _show(entry.path, workspaceDatabasePreview(project.root, entry.path));
         }
       case _Panel.agents:
         _chooseAgent(project.agentCursor);
       case _Panel.board:
-        final task = _selectedTask;
-        if (task == null) {
-          _prepare('/add ');
-        } else {
-          _notice = '#${task.id} · ${task.stage.label} · ${task.title}';
-        }
+        _editCard(_selectedTask);
       case _Panel.composer:
-        final input = project.input.trim();
+        final input = project.composer.text.trim();
         if (input.isEmpty) return;
-        project
-          ..input = ''
-          ..cursor = 0;
+        project.composer = _TextInput();
         if (input.startsWith('/')) {
           await _command(input);
         } else if (project.selectedAgent != null) {
@@ -615,8 +805,8 @@ class _TerminalWorkspace {
     final separator = input.indexOf(' ');
     final command = separator < 0 ? input : input.substring(0, separator);
     final value = separator < 0 ? '' : input.substring(separator + 1).trim();
-    switch (command) {
-      case '/project':
+    switch (_SlashCommand.byText[command]) {
+      case _SlashCommand.project:
         if (value.isEmpty) {
           _focusProject(_ProjectSection.workspaces);
           return;
@@ -628,13 +818,16 @@ class _TerminalWorkspace {
             _select(_register(root));
             if (root != projects.first.root && _registeredProjects.add(root)) {
               _saveSetting(
-                  projects.first, 'projects', _registeredProjects.toList());
+                projects.first,
+                'projects',
+                _registeredProjects.toList(),
+              );
             }
           }
         } on FileSystemException {
           _notice = 'Project directory not found';
         }
-      case '/worktrees':
+      case _SlashCommand.worktrees:
         final project = _project;
         final worktrees = await workspaceWorktrees(project.root);
         if (_closed.isCompleted || !identical(project, _project)) return;
@@ -642,9 +835,10 @@ class _TerminalWorkspace {
           if (Directory(checkout).existsSync()) _register(checkout);
         }
         _focusProject(_ProjectSection.workspaces);
-        _notice =
-            worktrees.isEmpty ? 'No linked Git worktrees' : 'Worktrees listed';
-      case '/find':
+        _notice = worktrees.isEmpty
+            ? 'No linked Git worktrees'
+            : 'Worktrees listed';
+      case _SlashCommand.find:
         if (value.isEmpty) {
           _browse(_project.directory);
         } else {
@@ -654,74 +848,91 @@ class _TerminalWorkspace {
             ..files = findWorkspaceFiles(_project.root, value);
         }
         _focusProject(_ProjectSection.files);
-      case '/files':
+      case _SlashCommand.files:
         _focusProject(_ProjectSection.files);
-      case '/agents':
+      case _SlashCommand.agents:
         _focus(_Panel.agents);
-      case '/board':
+      case _SlashCommand.skill:
+        if (value.isEmpty) {
+          _show(
+            'Harpy skills',
+            '$harpySkillCatalog\nUse /skill <name> or /skill auto.',
+          );
+        } else if (value == 'auto' || harpySkill(value) != null) {
+          _project.selectedSkill = value == 'auto' ? null : value;
+          _notice = 'Harpy skill · $value';
+          _saveSetting(_project, 'skill', _project.selectedSkill);
+          _clearPreview();
+        } else {
+          _notice = 'Unknown Harpy skill. Use /skill to list workflows.';
+        }
+      case _SlashCommand.board:
         _focus(_Panel.board);
-      case '/add':
+      case _SlashCommand.add:
         if (value.isEmpty) {
           _prepare('/add ');
         } else {
-          _addTask(value);
+          _addTaskCommand(value);
         }
-      case '/git':
+      case _SlashCommand.taskSpec:
+        _linkTask(value);
+      case _SlashCommand.taskRun:
+        await _runTask();
+      case _SlashCommand.git:
         _focus(_Panel.git);
-      case '/db':
+      case _SlashCommand.db:
         _focus(_Panel.database);
-      case '/connect':
+      case _SlashCommand.connect:
         await _connectDatabase(value);
-      case '/forget-db':
+      case _SlashCommand.forgetDb:
         _forgetDatabase(value);
-      case '/draft':
-        _project
-          ..input = _project.draft
-          ..cursor = _project.draft.runes.length;
+      case _SlashCommand.draft:
+        _project.composer = _TextInput(_project.draft);
         _clearPreview();
-      case '/clear':
+      case _SlashCommand.clear:
         _project
           ..draft = ''
           ..attachments.clear();
         _clearPreview();
         _notice = 'Draft cleared';
-      case '/stop':
+      case _SlashCommand.stop:
         _stopAgent(_project);
-      case '/candidate':
+      case _SlashCommand.candidate:
         final candidate = _project.developmentSession;
         if (candidate == null) {
           _notice = 'No candidate workspace for this project';
         } else {
           _select(_register(candidate.directory));
         }
-      case '/new':
+      case _SlashCommand.newSession:
         if (_project.agentRunning) {
           _notice = 'Stop the active turn before starting a new session';
         } else {
           _project
             ..developmentSession = null
             ..conversation.clear()
-            ..conversationScroll = 0;
+            ..conversationScroll = 0
+            ..turnResult = null;
           _clearPreview();
           _notice = 'New agent session';
         }
-      case '/verify':
+      case _SlashCommand.verify:
         await _verify(_project);
-      case '/checks':
+      case _SlashCommand.checks:
         final checks = _project.checks;
         if (checks == null) {
           _notice = 'Run /verify to collect local check results';
         } else {
           _show('Local checks', formatLocalChecks(checks));
         }
-      case '/refresh':
+      case _SlashCommand.refresh:
         await _refresh(_project);
         _notice = 'Workspace refreshed';
-      case '/quit':
+      case _SlashCommand.quit:
         _exit();
-      case '/help':
+      case _SlashCommand.help:
         _showHelp();
-      default:
+      case null:
         _notice = 'Unknown command. Type /help.';
     }
   }
@@ -729,7 +940,8 @@ class _TerminalWorkspace {
   Future<void> _connectDatabase(String value) async {
     final parts = value.indexOf(' ');
     if (parts < 0 || value.substring(parts + 1).trim().isEmpty) {
-      _notice = 'Use /connect sqlite <path> or /connect postgres <ENV>';
+      _notice =
+          'Use /connect sqlite <path> or /connect postgres|mysql|mongo|redis <ENV>';
       return;
     }
     final project = _project;
@@ -743,7 +955,7 @@ class _TerminalWorkspace {
     );
     if (connection == null) {
       _notice =
-          'Choose SQLite with a file path, or PostgreSQL with an environment variable name.';
+          'Choose SQLite with a path, or a network engine with an environment variable name.';
       return;
     }
     await _inspectDatabase(project, connection, save: true);
@@ -762,16 +974,14 @@ class _TerminalWorkspace {
     _notice = 'Inspecting database schema…';
     _draw();
     try {
-      final preview = connection.engine == 'sqlite'
-          ? inspectSqlite(connection.source)
-          : await inspectPostgres(connection.source);
+      final preview = await inspectWorkspaceDatabase(connection);
       if (_closed.isCompleted) return;
       if (identical(project, _project)) {
         _notice = 'Database schema loaded';
         _show(
           connection.engine == 'sqlite'
               ? path.basename(connection.source)
-              : 'PostgreSQL · ${connection.source}',
+              : '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}',
           preview,
         );
       }
@@ -791,9 +1001,11 @@ class _TerminalWorkspace {
     final project = _project;
     final count = project.connections.length;
     final filename = path.normalize(path.join(project.root, source));
-    project.connections.removeWhere((connection) =>
-        connection.source == source ||
-        (connection.engine == 'sqlite' && connection.source == filename));
+    project.connections.removeWhere(
+      (connection) =>
+          connection.source == source ||
+          (connection.engine == 'sqlite' && connection.source == filename),
+    );
     if (project.connections.length == count) {
       _notice = 'Saved database reference not found';
       return;
@@ -803,14 +1015,11 @@ class _TerminalWorkspace {
     _saveConnections(project);
   }
 
-  void _saveConnections(_Project project) => _saveSetting(
-        project,
-        'connections',
-        [
-          for (final connection in project.connections)
-            {'engine': connection.engine, 'source': connection.source},
-        ],
-      );
+  void _saveConnections(_Project project) =>
+      _saveSetting(project, 'connections', [
+        for (final connection in project.connections)
+          {'engine': connection.engine, 'source': connection.source},
+      ]);
 
   int _register(String root) {
     final existing = projects.indexWhere((project) => project.root == root);
@@ -820,6 +1029,7 @@ class _TerminalWorkspace {
   }
 
   void _select(int index) {
+    _previewRequest++;
     _projectIndex = index;
     _projectCursor = index;
     _restoreRightPanel();
@@ -828,26 +1038,96 @@ class _TerminalWorkspace {
     unawaited(_refresh(_project));
   }
 
-  void _show(String title, String content) {
+  Future<void> _openGitChange(
+    _Project project,
+    WorkspaceChange change, {
+    bool? diff,
+  }) async {
+    final deleted = change.status.contains('D');
+    final untracked = change.status == '??';
+    final showDiff =
+        diff ??
+        (deleted ||
+            (!untracked &&
+                _filePreviewFormat(change.path) == _PreviewFormat.text));
+    final linkedChange = untracked || deleted ? null : change;
+    if (showDiff) {
+      final request = ++_previewRequest;
+      final content = await workspaceDiff(project.root, change);
+      if (!_closed.isCompleted &&
+          request == _previewRequest &&
+          identical(project, _project)) {
+        _show(
+          'Diff · ${change.path}',
+          content,
+          change: linkedChange,
+          diff: true,
+        );
+      }
+    } else {
+      _showFile(
+        project,
+        change.path,
+        title: untracked ? 'Untracked file · ${change.path}' : change.path,
+        change: linkedChange,
+      );
+    }
+  }
+
+  void _showFile(
+    _Project project,
+    String file, {
+    String? title,
+    WorkspaceChange? change,
+  }) {
+    final format = _filePreviewFormat(file);
+    _show(
+      title ?? file,
+      workspaceFilePreview(
+        project.root,
+        file,
+        numbered: format == _PreviewFormat.text,
+      ),
+      format: format,
+      change: change,
+    );
+  }
+
+  void _show(
+    String title,
+    String content, {
+    _PreviewFormat format = _PreviewFormat.text,
+    WorkspaceChange? change,
+    bool diff = false,
+  }) {
+    _previewRequest++;
     _project
       ..previewTitle = title
-      ..preview = const LineSplitter().convert(content)
+      ..preview = content
+      ..previewFormat = format
+      ..previewChange = change
+      ..previewIsDiff = diff
+      ..previewWidth = 0
+      ..previewRows = []
       ..previewOffset = 0;
     _focus(_Panel.composer);
     _draw();
   }
 
   void _clearPreview() {
+    _previewRequest++;
     _project
       ..previewTitle = null
-      ..preview = []
+      ..previewChange = null
+      ..previewIsDiff = false
+      ..preview = ''
+      ..previewWidth = 0
+      ..previewRows = []
       ..previewOffset = 0;
   }
 
   void _prepare(String text) {
-    _project
-      ..input = text
-      ..cursor = text.runes.length;
+    _project.composer = _TextInput(text);
     _focus(_Panel.composer);
   }
 
@@ -861,17 +1141,162 @@ class _TerminalWorkspace {
   }
 
   List<WorkspaceTask> get _orderedTasks => [
-        for (final stage in TaskStage.values)
-          ..._project.tasks.where((task) => task.stage == stage),
-      ];
+    for (final stage in TaskStage.values)
+      ..._project.tasks.where((task) => task.stage == stage),
+  ];
 
-  void _addTask(String title) {
+  void _editCard(WorkspaceTask? task, {_CardField field = _CardField.title}) {
+    _project.cardEditor = _CardEditor(task, field);
+    _focus(_Panel.board);
+  }
+
+  List<String> _specChoices(String prefix) =>
+      _fileChoices(prefix, extension: '.md');
+
+  List<String> _fileChoices(
+    String prefix, {
+    String? extension,
+    bool directoriesOnly = false,
+  }) {
+    if (path.isAbsolute(prefix) ||
+        prefix.split(path.separator).contains('..')) {
+      return [];
+    }
+    final slash = prefix.lastIndexOf(path.separator);
+    final parent = slash < 0 ? '.' : prefix.substring(0, slash);
+    final leaf = prefix.substring(slash + 1).toLowerCase();
+    final directory = prefix.substring(0, slash + 1);
+    return [
+      for (final entry in workspaceFiles(_project.root, parent))
+        if (path.basename(entry.path).toLowerCase().startsWith(leaf) &&
+            (entry.directory ||
+                !directoriesOnly &&
+                    (extension == null ||
+                        path.extension(entry.path).toLowerCase() == extension)))
+          '$directory${path.basename(entry.path)}${entry.directory ? path.separator : ''}',
+    ];
+  }
+
+  List<String> _commandChoices(String text) {
+    if (!text.startsWith('/')) return [];
+    final separator = text.indexOf(' ');
+    if (separator < 0) {
+      return [
+        for (final command in _SlashCommand.values)
+          if (command.text.startsWith(text)) command.text,
+      ]..sort();
+    }
+    final command = _SlashCommand.byText[text.substring(0, separator)];
+    final value = text.substring(separator + 1);
+    final values = switch (command) {
+      _SlashCommand.taskSpec => _specChoices(value),
+      _SlashCommand.project => _fileChoices(value, directoriesOnly: true),
+      _SlashCommand.find => _fileChoices(value),
+      _SlashCommand.skill => [
+        'auto',
+        'setup',
+        'resource',
+        'data',
+        'checks',
+      ].where((skill) => skill.startsWith(value)),
+      _SlashCommand.connect when value.startsWith('sqlite ') => _fileChoices(
+        value.substring(7),
+      ).map((file) => 'sqlite $file'),
+      _SlashCommand.connect => [
+        for (final engine in _databaseActions)
+          if (engine.startsWith(value)) '$engine ',
+      ],
+      _ => const <String>[],
+    };
+    return [
+      for (final option in values) '${text.substring(0, separator + 1)}$option',
+    ];
+  }
+
+  void _cardKey(_CardEditor editor, String key) {
+    switch (key) {
+      case '\x1b':
+        _project.cardEditor = null;
+      case '\t':
+        if (editor.field == _CardField.spec) {
+          editor.input.complete(_specChoices);
+        } else {
+          editor.step(1);
+        }
+      case '\x1b[B':
+        editor.step(1);
+      case '\x1b[Z':
+      case '\x1b[A':
+        editor.step(-1);
+      case '\r':
+      case '\n':
+        _saveCard(editor);
+      case '\x10':
+        _openPalette();
+      default:
+        editor.input.key(key);
+    }
+  }
+
+  void _saveCard(_CardEditor editor) {
     final project = _project;
+    final task = editor.task;
+    final title = editor.title.text.trim();
+    final description = editor.description.text.trim();
+    final filename = editor.spec.text.trim();
+    if (title.isEmpty) {
+      editor
+        ..field = _CardField.title
+        ..error = 'Enter a title for this card.';
+      return;
+    }
+    final spec = filename.isEmpty
+        ? null
+        : filename == task?.spec
+        ? filename
+        : workspaceSpecPath(project.root, filename);
+    if (spec == null && filename.isNotEmpty) {
+      editor
+        ..field = _CardField.spec
+        ..error =
+            'Spec file needs a project .md path. Put text in Description.';
+      return;
+    }
     try {
-      project.tasks = project.board.add(title);
-      project.taskCursor = project.tasks.last.id;
+      if (task == null) {
+        _addTask(title, description: description, spec: spec);
+      } else {
+        project.tasks = project.board.edit(
+          task,
+          title: title,
+          description: description,
+          spec: spec,
+        );
+        project.taskCursor = task.id;
+        _notice = 'Saved #${task.id}';
+      }
+      project.cardEditor = null;
       _focus(_Panel.board);
-      _notice = 'Added #${project.taskCursor} to Backlog';
+    } on Object {
+      editor.error = 'Could not save the card. Try again.';
+    }
+  }
+
+  void _addTask(String title, {String description = '', String? spec}) {
+    final project = _project;
+    project.tasks = project.board.add(
+      title,
+      description: description,
+      spec: spec,
+    );
+    project.taskCursor = project.tasks.last.id;
+    _notice = 'Added #${project.taskCursor} to Backlog';
+  }
+
+  void _addTaskCommand(String title) {
+    try {
+      _addTask(title);
+      _focus(_Panel.board);
     } on Object {
       _notice = 'Could not save the task. Draft retained.';
       _prepare('/add $title');
@@ -893,49 +1318,138 @@ class _TerminalWorkspace {
     }
   }
 
-  Future<void> _sendToAgent(_Project project, String prompt) async {
-    final agent = _agents[project.selectedAgent!];
-    if (!agent.installed) {
-      project.draft = prompt;
-      _notice =
-          '${agent.name} is unavailable. Choose another profile in Agents.';
+  void _linkTask(String input) {
+    final task = _selectedTask;
+    if (task == null) {
+      _notice = 'Select a card in Board first';
       return;
     }
-    if (agent.executable != 'codex') {
-      project.draft = prompt;
-      _notice = '${agent.name} is detected. Select Codex to run this draft.';
+    if (input.isEmpty) {
+      _prepare('/task-spec ');
+      return;
+    }
+    final spec = workspaceSpecPath(_project.root, input);
+    if (spec == null) {
+      _notice = 'Choose a Markdown file inside the project';
+      return;
+    }
+    try {
+      _project.tasks = _project.board.link(task.id, spec);
+      _notice = 'Linked $spec to #${task.id}';
+      _focus(_Panel.board);
+    } on FileSystemException {
+      _notice = 'Could not save the task specification';
+    }
+  }
+
+  Future<void> _runTask() async {
+    final project = _project;
+    final task = _selectedTask;
+    if (task == null) {
+      _notice = 'Select a card to run';
+      return;
+    }
+    if (project.selectedAgent == null) {
+      _notice = 'Choose an agent in Agents to run this card';
       return;
     }
     if (project.agentRunning) {
+      _notice = 'Stop the active turn before starting a card';
+      return;
+    }
+    project
+      ..developmentSession = null
+      ..conversation.clear();
+    _focus(_Panel.composer);
+    await _sendToAgent(project, 'Task #${task.id} · ${task.title}', task: task);
+  }
+
+  Future<void> _sendToAgent(
+    _Project project,
+    String prompt, {
+    WorkspaceTask? task,
+  }) async {
+    final agent = _agents[project.selectedAgent!];
+    if (!agent.installed) {
+      _clearPreview();
       project
-        ..input = prompt
-        ..cursor = prompt.runes.length;
+        ..turnResult = _TurnResult.failed
+        ..conversationScroll = 0;
+      _logTurn(project, prompt, role: _ChatRole.user);
+      _logTurn(project, 'Error · ${agent.name} is unavailable on PATH.');
+      _notice = 'Turn failed · see session output';
+      return;
+    }
+    if (project.agentRunning) {
+      project.composer = _TextInput(prompt);
       _notice = 'An agent turn is running. Use /stop to cancel it.';
       return;
     }
 
+    if (project.developmentSession?.executable != agent.executable) {
+      project.developmentSession = null;
+    }
     project
+      ..draft = ''
       ..agentRunning = true
-      ..awaitingReply = true
+      ..turnResult = null
+      ..conversationScroll = 0
+      ..agentActivity = 'Waiting for reply'
       ..cancelRequested = false;
     project.agentClock
       ..reset()
       ..start();
-    _activityTimer ??= Timer.periodic(const Duration(milliseconds: 120), (_) {
-      if (_project.awaitingReply) _draw();
+    _activityTimer ??= Timer.periodic(const Duration(milliseconds: 180), (_) {
+      if (_project.agentRunning) _draw();
     });
     _clearPreview();
-    _logTurn(project, 'You · $prompt');
+    _notice = 'Starting ${agent.name} turn';
+    _logTurn(project, prompt, role: _ChatRole.user);
+    var outcome = _TurnResult.failed;
     try {
       final session = project.developmentSession ??=
-          await DevelopmentSession.create(project.root);
+          await DevelopmentSession.create(project.root, agent.executable);
       if (project.cancelRequested) return;
       if (identical(project, _project)) {
-        _notice = 'Codex running · ${session.name}';
+        _notice = '${agent.name} running · ${session.name}';
         _draw();
       }
+      final spec = task?.spec;
+      if (spec != null && workspaceSpecPath(session.directory, spec) == null) {
+        throw const FormatException(
+          'Commit the linked specification before running this card.',
+        );
+      }
+      final selectedSkill = project.selectedSkill;
       final context = [
+        harpyWorkflow,
+        harpySkillCatalog,
+        if (selectedSkill != null) ...[
+          'Selected Harpy workflow · $selectedSkill',
+          harpySkill(selectedSkill)!,
+        ] else if (agent.executable != 'codex')
+          harpySkillReference,
+        if (agent.executable == 'codex')
+          'For a Harpy implementation or setup task, load the relevant workflow using harpy_skill before exploring or editing. If a workflow is already provided, use it directly.',
+        'Answer questions about how to perform a change with concrete steps first. Inspect existing code only where its conventions affect the answer. Make changes when requested.',
+        'Candidate metadata: ${jsonEncode(harpyProjectFacts(session.directory))}',
+        if (agent.executable == 'codex')
+          'Use the local harpy MCP tools for framework and workspace guidance when useful.'
+        else
+          'This profile can discuss or propose changes using the supplied context. Tools are disabled.',
+        '',
+        'User request:',
         prompt,
+        if (task != null && task.description.isNotEmpty) ...[
+          '',
+          'Card description:',
+          task.description,
+        ],
+        if (spec != null) ...[
+          '',
+          'Specification from committed HEAD ($spec):',
+          workspaceFilePreview(session.directory, spec),
+        ],
         if (project.attachments.isNotEmpty) ...[
           '',
           'Files selected in Harpy:',
@@ -946,24 +1460,55 @@ class _TerminalWorkspace {
         context,
         onMessage: (message) => _logTurn(project, message),
         onReply: (message) {
-          project.awaitingReply = false;
-          _logTurn(project, message);
+          project.agentActivity = 'Preparing response';
+          _logTurn(project, message, role: _ChatRole.agent);
+        },
+        onActivity: (activity) {
+          project.agentActivity = activity;
+          if (identical(project, _project)) _draw();
         },
       );
+      if (status == 0) outcome = _TurnResult.finished;
       if (identical(project, _project) && !project.cancelRequested) {
         _notice = status == 0
             ? 'Turn finished · /candidate opens changes'
             : 'Turn failed · see session output';
       }
     } on ProcessException {
-      _logTurn(project, 'Could not start Codex. Check the executable on PATH.');
+      _logTurn(project, 'Error · Could not start ${agent.name}. Check PATH.');
+      if (identical(project, _project)) {
+        _notice = 'Turn failed · see session output';
+      }
     } on FormatException catch (error) {
-      _logTurn(project, error.message);
+      _logTurn(project, 'Error · ${error.message}');
+      if (identical(project, _project)) {
+        _notice = 'Turn failed · see session output';
+      }
+    } on FileSystemException {
+      _logTurn(project, 'Error · Could not access the provider workspace.');
+      if (identical(project, _project)) {
+        _notice = 'Turn failed · see session output';
+      }
     } finally {
-      project
-        ..agentRunning = false
-        ..awaitingReply = false;
+      project.agentRunning = false;
       project.agentClock.stop();
+      project.turnResult = project.cancelRequested
+          ? _TurnResult.cancelled
+          : outcome;
+      if (task != null) {
+        try {
+          project.tasks = project.board.recordOutcome(
+            task,
+            switch (project.turnResult!) {
+              _TurnResult.finished => 'Reply received · review pending',
+              _TurnResult.failed => 'Turn failed',
+              _TurnResult.cancelled => 'Turn cancelled',
+            },
+          );
+        } on FileSystemException {
+          _logTurn(project, 'Could not save the turn outcome to the board.');
+        }
+      }
       if (!projects.any((item) => item.agentRunning)) {
         _activityTimer?.cancel();
         _activityTimer = null;
@@ -975,12 +1520,13 @@ class _TerminalWorkspace {
     }
   }
 
-  void _logTurn(_Project project, String text) {
-    project.conversation.addAll(const LineSplitter().convert(text));
-    if (project.conversation.length > 180) {
-      project.conversation.removeRange(0, project.conversation.length - 180);
-    }
-    project.conversationScroll = 0;
+  void _logTurn(
+    _Project project,
+    String text, {
+    _ChatRole role = _ChatRole.system,
+  }) {
+    if (project.conversation.length == 180) project.conversation.removeAt(0);
+    project.conversation.add((role: role, text: text));
     if (identical(project, _project)) _draw();
   }
 
@@ -1002,12 +1548,15 @@ class _TerminalWorkspace {
     final verification = LocalVerification(project.root);
     project.verification = verification;
     try {
-      final checks = await verification.run(onStart: (command) {
-        if (identical(project, _project)) {
-          _notice = 'Running $command';
-          _draw();
-        }
-      });
+      final checks = await verification.run(
+        onStart: (command) {
+          project.runningCheck = command;
+          if (identical(project, _project)) {
+            _notice = 'Running $command';
+            _draw();
+          }
+        },
+      );
       project.checks = checks;
       if (!_closed.isCompleted && identical(project, _project)) {
         final status = localChecksPassed(checks) ? 'passed' : 'failed';
@@ -1015,13 +1564,20 @@ class _TerminalWorkspace {
         _show(_notice, formatLocalChecks(checks));
       }
     } finally {
-      project.verification = null;
+      project
+        ..verification = null
+        ..runningCheck = null;
       _draw();
     }
   }
 
   void _chooseAgent(int index) {
-    _project.agentCursor = index;
+    final project = _project;
+    if (project.agentRunning) {
+      _notice = 'Stop the active turn before switching profiles';
+      return;
+    }
+    project.agentCursor = index;
     if (index == 0) {
       _project.selectedAgent = null;
       _notice = 'Local mode · /verify runs checks';
@@ -1030,7 +1586,14 @@ class _TerminalWorkspace {
     }
     final agent = _agents[index - 1];
     if (agent.installed) {
-      _project.selectedAgent = index - 1;
+      if (project.developmentSession?.executable != agent.executable) {
+        project
+          ..developmentSession = null
+          ..conversation.clear()
+          ..conversationScroll = 0
+          ..turnResult = null;
+      }
+      project.selectedAgent = index - 1;
       _notice = 'Selected ${agent.name} for this workspace';
       _saveSetting(_project, 'agent', agent.executable);
     } else {
@@ -1039,16 +1602,16 @@ class _TerminalWorkspace {
   }
 
   List<_Command> get _commands => [
-        for (final panel in _Panel.values)
-          (label: 'Open ${_panelName(panel)}', run: () => _focus(panel)),
-        (label: 'Run local checks', run: () => unawaited(_verify(_project))),
-        (label: 'Open candidate', run: () => unawaited(_command('/candidate'))),
-        (label: 'Stop agent', run: () => _stopAgent(_project)),
-        (label: 'Add task', run: () => _prepare('/add ')),
-        (label: 'Find a file', run: () => _prepare('/find ')),
-        (label: 'Register project', run: () => _prepare('/project ')),
-        (label: 'Show keyboard help', run: _showHelp),
-      ];
+    for (final panel in _Panel.values)
+      (label: 'Open ${_panelName(panel)}', run: () => _focus(panel)),
+    (label: 'Run local checks', run: () => unawaited(_verify(_project))),
+    (label: 'Open candidate', run: () => unawaited(_command('/candidate'))),
+    (label: 'Stop agent', run: () => _stopAgent(_project)),
+    (label: 'Add task', run: () => _prepare('/add ')),
+    (label: 'Find a file', run: () => _prepare('/find ')),
+    (label: 'Register project', run: () => _prepare('/project ')),
+    (label: 'Show keyboard help', run: _showHelp),
+  ];
 
   List<_Command> get _filteredCommands {
     final query = _paletteQuery.toLowerCase();
@@ -1066,8 +1629,10 @@ class _TerminalWorkspace {
       case '\x1b[A':
       case '\x1b[B':
         final step = key == '\x1b[A' ? -1 : 1;
-        _paletteCursor =
-            (_paletteCursor + step).clamp(0, max(0, options.length - 1));
+        _paletteCursor = (_paletteCursor + step).clamp(
+          0,
+          max(0, options.length - 1),
+        );
       case '\r':
       case '\n':
         if (options.isNotEmpty) {
@@ -1090,6 +1655,13 @@ class _TerminalWorkspace {
     }
   }
 
+  void _openPalette() {
+    _helpOpen = false;
+    _paletteOpen = true;
+    _paletteQuery = '';
+    _paletteCursor = 0;
+  }
+
   void _mouse(int button, int column, int row) {
     for (final hit in _hits.reversed) {
       if (row < hit.top ||
@@ -1101,8 +1673,16 @@ class _TerminalWorkspace {
       if (button == 0) {
         hit.action();
       } else if (button == 64 || button == 65) {
-        if (hit.panel case final panel?) _focus(panel);
-        _move(button == 64 ? -3 : 3);
+        final delta = button == 64 ? -3 : 3;
+        if (_paletteOpen) {
+          _paletteCursor = (_paletteCursor + delta).clamp(
+            0,
+            max(0, _filteredCommands.length - 1),
+          );
+        } else if (hit.panel case final panel?) {
+          _focus(panel);
+          _move(delta);
+        }
       }
       return;
     }
@@ -1117,19 +1697,28 @@ Arrow keys / Enter       Select and open an item
 Left arrow               Parent directory in Files
 a                        Attach a selected file to the local draft
 Esc                      Close preview
+Ctrl-T                   Switch between the Git diff and file preview
 Ctrl-R                   Refresh   Ctrl-D Quit
 
 /project <directory>    Register and open a workspace
 /worktrees              List linked Git worktrees
 /find <name>            Search project file names
 /agents /board          Choose Local or an agent, or open the task board
+/skill [name|auto]       View or select a Harpy workflow
 /verify /checks         Run local checks or show the last result
 /stop /candidate /new   Stop a turn, open worktree, or start a new session
 /add <title>             Create a local task
-Board: n / [ / ]         New task / move left or right
+/task-spec <path>        Link a Markdown specification to the selected card
+/task-run                Start a fresh turn for the selected card
+Tab                      Complete a slash command or supported argument
+Board: n / e / s / r     New card / edit / edit spec file / run
+Board: [ / ]             Move stage
+Card editor: ↑↓          Change field   Enter Save   Esc Cancel
+Spec file: Tab           Complete a project Markdown path
+Ctrl-G                   Show contextual shortcuts
 /files  /git  /db        Focus an inspector
 /connect sqlite <path>   Open an existing SQLite file
-/connect postgres <ENV> Inspect PostgreSQL using a URI from an environment variable
+/connect postgres|mysql|mongo|redis <ENV>   Inspect using a URI from an environment variable
 /forget-db <path|ENV>    Remove a saved database reference
 /draft  /clear          Edit or clear the local draft''');
 }

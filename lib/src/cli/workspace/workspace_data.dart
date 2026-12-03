@@ -135,8 +135,17 @@ String? _safeFile(String root, String relative) {
   }
 }
 
+/// Resolves a Markdown specification within the workspace.
+String? workspaceSpecPath(String root, String filename) {
+  final relative = path.relative(path.join(root, filename), from: root);
+  if (path.extension(relative).toLowerCase() != '.md') return null;
+  final resolved = _safeFile(root, relative);
+  return resolved != null && File(resolved).existsSync() ? relative : null;
+}
+
 /// Returns a bounded text preview for a file inside the workspace.
-String workspaceFilePreview(String root, String relative) {
+String workspaceFilePreview(String root, String relative,
+    {bool numbered = true}) {
   final candidate = _safeFile(root, relative);
   if (candidate == null) return 'File is unavailable for preview.';
   try {
@@ -146,9 +155,9 @@ String workspaceFilePreview(String root, String relative) {
       if (bytes.contains(0)) return 'Binary file';
       final contents = const Utf8Decoder(allowMalformed: true).convert(bytes);
       return [
-        ...const LineSplitter().convert(contents).indexed.map(
-              (line) => '${(line.$1 + 1).toString().padLeft(4)}  ${line.$2}',
-            ),
+        for (final (index, line)
+            in const LineSplitter().convert(contents).indexed)
+          if (numbered) '${(index + 1).toString().padLeft(4)}  $line' else line,
         if (file.lengthSync() > bytes.length) 'Preview truncated',
       ].join('\n');
     } finally {

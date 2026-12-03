@@ -1,0 +1,138 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:harpy/src/cli/harpy_context.dart';
+
+const _revision = '2025-11-25';
+const _tools = [
+  {
+    'name': 'harpy_project',
+    'description': 'Describe the current Harpy workspace.',
+    'inputSchema': {'type': 'object', 'additionalProperties': false},
+    'annotations': {'readOnlyHint': true, 'openWorldHint': false},
+  },
+  {
+    'name': 'harpy_workflow',
+    'description': 'Explain Harpy conventions and the development workflow.',
+    'inputSchema': {'type': 'object', 'additionalProperties': false},
+    'annotations': {'readOnlyHint': true, 'openWorldHint': false},
+  },
+  {
+    'name': 'harpy_skill',
+    'description':
+        'Read a Harpy workflow. Choose setup, resource, data, or checks.',
+    'inputSchema': {
+      'type': 'object',
+      'properties': {
+        'name': {
+          'type': 'string',
+          'enum': ['setup', 'resource', 'data', 'checks']
+        },
+      },
+      'required': ['name'],
+      'additionalProperties': false,
+    },
+    'annotations': {'readOnlyHint': true, 'openWorldHint': false},
+  },
+];
+
+/// Serves local read-only Harpy development metadata over MCP stdio.
+Future<void> runDevelopmentMcp(String root, String version) async {
+  var negotiated = false;
+  var initialized = false;
+  await for (final line
+      in stdin.transform(utf8.decoder).transform(const LineSplitter())) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException {
+      _error(null, -32700, 'Parse error');
+      continue;
+    }
+    if (decoded is! Map<String, dynamic> || decoded['jsonrpc'] != '2.0') {
+      _error(null, -32600, 'Invalid request');
+      continue;
+    }
+    if (!decoded.containsKey('id')) {
+      if (negotiated && decoded['method'] == 'notifications/initialized') {
+        initialized = true;
+      }
+      continue;
+    }
+    final id = decoded['id'];
+    final method = decoded['method'];
+    if (id is! String && id is! int || method is! String) {
+      _error(null, -32600, 'Invalid request');
+      continue;
+    }
+    if (method == 'initialize') {
+      final params = decoded['params'];
+      final requested =
+          params is Map<String, dynamic> ? params['protocolVersion'] : null;
+      const compatible = {'2025-06-18', '2025-03-26', '2024-11-05'};
+      if (negotiated || requested is! String) {
+        _error(id, -32602, 'Invalid initialization');
+        continue;
+      }
+      negotiated = true;
+      _result(id, {
+        'protocolVersion':
+            compatible.contains(requested) ? requested : _revision,
+        'capabilities': {'tools': <String, Object?>{}},
+        'serverInfo': {'name': 'harpy-development', 'version': version},
+        'instructions':
+            'Use Harpy project facts and workflow conventions to guide development.',
+      });
+      continue;
+    }
+    if (method == 'ping') {
+      _result(id, {});
+      continue;
+    }
+    if (!initialized) {
+      _error(id, -32002, 'Server not initialized');
+      continue;
+    }
+    switch (method) {
+      case 'tools/list':
+        _result(id, {'tools': _tools});
+      case 'tools/call':
+        final params = decoded['params'];
+        if (params is! Map<String, dynamic>) {
+          _error(id, -32602, 'Tool parameters required');
+          continue;
+        }
+        final arguments = params['arguments'];
+        final text = switch ((params['name'], arguments)) {
+          ('harpy_skill', {'name': final String name})
+              when arguments is Map && arguments.length == 1 =>
+            harpySkill(name),
+          ('harpy_project', null || Map(isEmpty: true)) =>
+            jsonEncode(harpyProjectFacts(root)),
+          ('harpy_workflow', null || Map(isEmpty: true)) =>
+            '$harpyWorkflow\n$harpySkillCatalog',
+          _ => null,
+        };
+        if (text == null) {
+          _error(id, -32602, 'Unknown tool or invalid arguments');
+        } else {
+          _result(id, {
+            'content': [
+              {'type': 'text', 'text': text}
+            ],
+          });
+        }
+      default:
+        _error(id, -32601, 'Method not found');
+    }
+  }
+}
+
+void _result(Object id, Map<String, Object?> value) =>
+    stdout.writeln(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': value}));
+
+void _error(Object? id, int code, String message) => stdout.writeln(jsonEncode({
+      'jsonrpc': '2.0',
+      'id': id,
+      'error': {'code': code, 'message': message},
+    }));

@@ -8,22 +8,71 @@ The trusted project configuration defines approved verification commands and pol
 
 At run start, capture the selected base revision and the digests of the manifest, referenced requirements, checker configuration, and trusted fixture bundle. Agent-edited specs and checks can be proposed in a diff. They take effect for verification after review as a new baseline. Record references in verification evidence so a changed contract cannot silently inherit a result.
 
-### Illustrative manifest
+### Version 1 plan inputs
 
-This example shows the intended boundaries. Field names and serialization format are finalized with the first parser and fixture.
+The task manifest is a JSON file in the project. This example references the
+ticket pilot and assumes that the project has registered its acceptance check.
 
-```yaml
-version: 1
-change: scaffold-agent-ready-resource
-policy: local-fixture
-acceptance:
-  - id: tenant-ticket-list
-    requirement: Generate a verifiable read-only resource
-    scenario: Inspect the generated ticket list
-    checks: [ticket-http-scope, ticket-html-scope]
+```json
+{
+  "version": 1,
+  "change": "scaffold-agent-ready-resource",
+  "policy": "local-fixture",
+  "acceptance": [
+    {
+      "id": "tenant-ticket-list",
+      "capability": "project-cli",
+      "requirement": "Generate a verifiable read-only resource",
+      "scenario": "Inspect the generated ticket list",
+      "checks": ["ticket-read"]
+    }
+  ]
+}
 ```
 
-`local-fixture` and both check identifiers resolve from the reviewed project configuration. Provider selection occurs at launch, so the same manifest is reusable across provider and coordination profiles.
+A reviewed `harpy.checks.json` in the project root defines the policy
+and check registrations. A registration identifies the scenarios it is
+approved to verify. The optional required map identifies acceptance
+scenarios that the task for a change must include.
+
+```json
+{
+  "version": 1,
+  "policies": {
+    "local-fixture": {"workspaceWrite": true, "network": false}
+  },
+  "checks": {
+    "ticket-read": {
+      "argv": ["dart", "test", "test/acceptance/ticket_read_test.dart"],
+      "covers": [
+        {
+          "change": "scaffold-agent-ready-resource",
+          "capability": "project-cli",
+          "requirement": "Generate a verifiable read-only resource",
+          "scenario": "Inspect the generated ticket list"
+        }
+      ]
+    }
+  },
+  "required": {
+    "scaffold-agent-ready-resource": [
+      {
+        "capability": "project-cli",
+        "requirement": "Generate a verifiable read-only resource",
+        "scenario": "Inspect the generated ticket list"
+      }
+    ]
+  }
+}
+```
+
+Run `harpy spec plan ticket.harpy.json --json --ref <reviewed-commit>` with paths
+relative to the repository root. The default revision is `HEAD`. The planner
+uses the selected commit's inputs and reports a SHA-256 digest for each
+document. Validation errors use `error.code` and `error.subject` with a nonzero
+exit status. Keep secrets out of the registry since the plan includes the
+selected argument vectors. The permissions describe the requested
+workspace for the future executor. The preview performs Git reads only.
 
 ### What to borrow
 

@@ -524,14 +524,14 @@ COPY pubspec.yaml ./
 RUN dart pub get
 
 COPY . .
-RUN dart compile exe bin/main.dart -o bin/server
+RUN dart build cli -t bin/main.dart -o /app/release
 
 FROM scratch
 COPY --from=build /runtime/ /
-COPY --from=build /app/bin/server /app/bin/
+COPY --from=build /app/release/bundle/ /app/
 
 EXPOSE 3000
-ENTRYPOINT ["/app/bin/server"]
+ENTRYPOINT ["/app/bin/main"]
 ```
 
 ### Production Setup

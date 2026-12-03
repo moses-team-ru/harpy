@@ -7,6 +7,12 @@ import 'package:path/path.dart' as path;
 /// Result of one check run by the local harness.
 typedef LocalCheck = ({String command, int exitCode, String output});
 
+/// Fixed Dart arguments reported by inspection and run by verification.
+const localCheckArguments = [
+  ['analyze', '--fatal-infos'],
+  ['test', '--reporter', 'expanded'],
+];
+
 /// Runs fixed project checks using the local Dart toolchain.
 class LocalVerification {
   /// Creates a verification run for an explicitly selected project.
@@ -32,10 +38,7 @@ class LocalVerification {
         ? executable
         : 'dart';
     final checks = <LocalCheck>[];
-    for (final arguments in [
-      ['analyze', '--fatal-infos'],
-      ['test', '--reporter', 'expanded'],
-    ]) {
+    for (final arguments in localCheckArguments) {
       if (_cancelled) break;
       final command = 'dart ${arguments.join(' ')}';
       onStart?.call(command);

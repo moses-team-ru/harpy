@@ -25,7 +25,14 @@ enum TaskStage {
 }
 
 /// Persistent task identified within one project.
-typedef WorkspaceTask = ({int id, String title, TaskStage stage});
+typedef WorkspaceTask = ({
+  int id,
+  String title,
+  String description,
+  TaskStage stage,
+  String? spec,
+  String? outcome,
+});
 
 /// Stores the task board outside the project so tasks do not affect Git status.
 class WorkspaceBoard {
@@ -44,15 +51,54 @@ class WorkspaceBoard {
         (
           id: task['id'] as int,
           title: task['title'] as String,
+          description: task['description'] as String? ?? '',
           stage: TaskStage.values.byName(task['stage'] as String),
+          spec: task['spec'] as String?,
+          outcome: task['outcome'] as String?,
         ),
     ];
   }
 
   /// Adds a backlog card and returns the saved board.
-  List<WorkspaceTask> add(String title) => _update((tasks) {
+  List<WorkspaceTask> add(String title,
+          {String description = '', String? spec}) =>
+      _update((tasks) {
         final id = tasks.isEmpty ? 1 : tasks.last.id + 1;
-        tasks.add((id: id, title: title, stage: TaskStage.backlog));
+        tasks.add((
+          id: id,
+          title: title,
+          description: description,
+          stage: TaskStage.backlog,
+          spec: spec,
+          outcome: null
+        ));
+      });
+
+  /// Updates the changed fields while retaining the card's latest stage.
+  List<WorkspaceTask> edit(
+    WorkspaceTask original, {
+    required String title,
+    required String description,
+    required String? spec,
+  }) =>
+      _update((tasks) {
+        final index = tasks.indexWhere((task) => task.id == original.id);
+        if (index < 0) throw StateError('Task unavailable');
+        final task = tasks[index];
+        final nextDescription = description == original.description
+            ? task.description
+            : description;
+        final nextSpec = spec == original.spec ? task.spec : spec;
+        tasks[index] = (
+          id: task.id,
+          title: title == original.title ? task.title : title,
+          description: nextDescription,
+          stage: task.stage,
+          spec: nextSpec,
+          outcome: nextSpec == task.spec && nextDescription == task.description
+              ? task.outcome
+              : null,
+        );
       });
 
   /// Moves a card one column and returns the saved board.
@@ -65,7 +111,43 @@ class WorkspaceBoard {
         tasks[index] = (
           id: task.id,
           title: task.title,
+          description: task.description,
           stage: TaskStage.values[destination],
+          spec: task.spec,
+          outcome: task.outcome,
+        );
+      });
+
+  /// Links a Markdown specification to an existing card.
+  List<WorkspaceTask> link(int id, String spec) =>
+      _changeDetails(id, spec: spec);
+
+  /// Records the outcome of a provider turn without changing the card stage.
+  List<WorkspaceTask> recordOutcome(WorkspaceTask task, String outcome) =>
+      _changeDetails(task.id, expected: task, outcome: outcome);
+
+  List<WorkspaceTask> _changeDetails(
+    int id, {
+    String? spec,
+    WorkspaceTask? expected,
+    String? outcome,
+  }) =>
+      _update((tasks) {
+        final index = tasks.indexWhere((task) => task.id == id);
+        if (index < 0) return;
+        final task = tasks[index];
+        if (expected != null &&
+            (expected.spec != task.spec ||
+                expected.description != task.description)) {
+          return;
+        }
+        tasks[index] = (
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          stage: task.stage,
+          spec: spec ?? task.spec,
+          outcome: spec == null ? outcome : null,
         );
       });
 
@@ -80,7 +162,15 @@ class WorkspaceBoard {
         ..writeAsStringSync(
           jsonEncode([
             for (final task in tasks)
-              {'id': task.id, 'title': task.title, 'stage': task.stage.name},
+              {
+                'id': task.id,
+                'title': task.title,
+                if (task.description.isNotEmpty)
+                  'description': task.description,
+                'stage': task.stage.name,
+                if (task.spec != null) 'spec': task.spec,
+                if (task.outcome != null) 'outcome': task.outcome,
+              },
           ]),
           flush: true,
         )
