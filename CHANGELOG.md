@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only PostgreSQL schema snapshots and offline comparison for reviewing
+  potentially destructive changes before migration.
 - Claude Code, MiMo Code, and OpenCode conversation adapters alongside Codex.
 - Markdown specification links and development turn outcomes on board cards.
 - Harpy framework instructions, candidate project context, and local read-only

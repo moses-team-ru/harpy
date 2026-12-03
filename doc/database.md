@@ -74,6 +74,46 @@ read-only transactions. SQLite uses a read-only handle and shows Harpy
 migration versions when it opens. Use a database account with read-only
 permissions for inspection.
 
+## PostgreSQL schema snapshots
+
+Use a dedicated PostgreSQL role with `USAGE` on the schemas you want to
+inspect and `SELECT` on the relations whose metadata it should see. Put the
+URI in an environment variable and pass the variable name to Harpy.
+
+```sh
+harpy schema inspect HARPY_SCHEMA_DSN app reporting > baseline.json
+harpy schema inspect HARPY_SCHEMA_DSN app reporting > proposed.json
+harpy schema compare baseline.json proposed.json
+```
+
+Capture the proposed snapshot against a separate candidate database or after
+applying the proposed changes to a disposable copy. The framework also exports
+`inspectPostgresSchema` and `comparePostgresSchemas` for Dart callers.
+
+The JSON snapshot includes relation kinds, column types and nullability,
+ordered primary and foreign key columns, and index metadata. Inspection
+reads the PostgreSQL catalog in a read-only, repeatable-read transaction.
+It uses verified TLS by default. For local development,
+`sslmode=disable` is accepted on loopback. The snapshot and errors omit the
+connection URI.
+
+A schema is `unavailable` without `USAGE`, and `partial` when some relation
+metadata is withheld. Foreign key targets outside the requested and visible
+schemas are omitted. Comparison lists incomplete schemas and avoids guessing
+that a missing relation was dropped. It flags removed columns and changes
+such as type narrowing for review. Compare runs offline and emits change
+records without executing SQL.
+
+For a reproducible check, load
+[`baseline.sql`](../test/fixtures/postgres_schema/baseline.sql) into a
+disposable PostgreSQL database. It creates a restricted reader and synthetic
+tables with a composite primary key, a foreign key, and an index. Set
+`HARPY_TEST_POSTGRES_SCHEMA_DSN` to the fixture reader's URI and run
+`dart test test/database/postgres_schema_test.dart`. Capture a baseline,
+apply [`proposed.sql`](../test/fixtures/postgres_schema/proposed.sql) to the
+same disposable database as its owner, and capture a proposed snapshot.
+The report should flag removal of `obsolete` and narrowing of `title`.
+
 ## 🎯 Overview
 
 ### Supported Databases

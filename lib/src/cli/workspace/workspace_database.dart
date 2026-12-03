@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:harpy/src/database/database.dart';
+import 'package:harpy/src/database/postgres_read_only.dart';
 import 'package:mongo_dart/mongo_dart.dart' as mongo;
 import 'package:path/path.dart' as path;
 import 'package:postgres/postgres.dart' as pg;
@@ -199,64 +200,8 @@ WorkspaceDatabaseSchema _inspectSqlite(
   );
 });
 
-Future<T> _withPostgres<T>(
-  String raw,
-  Future<T> Function(pg.TxSession) action,
-) async {
-  final uri = Uri.tryParse(raw);
-  if (uri == null ||
-      !const {'postgres', 'postgresql'}.contains(uri.scheme) ||
-      uri.host.isEmpty ||
-      uri.pathSegments.length != 1 ||
-      uri.pathSegments.single.isEmpty ||
-      uri.userInfo.isEmpty ||
-      uri.hasFragment) {
-    throw const FormatException('Set a valid PostgreSQL connection URI.');
-  }
-
-  final options = uri.queryParametersAll;
-  final sslMode = options['sslmode']?.singleOrNull ?? 'verify-full';
-  final local = const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
-  if (options.keys.any((key) => key != 'sslmode') ||
-      (options['sslmode']?.length ?? 0) > 1 ||
-      (sslMode != 'verify-full' && !(local && sslMode == 'disable'))) {
-    throw const FormatException(
-      'Use sslmode=verify-full, or sslmode=disable on loopback.',
-    );
-  }
-
-  final userInfo = uri.userInfo.split(':');
-  final connection = await pg.Connection.open(
-    pg.Endpoint(
-      host: uri.host,
-      port: uri.hasPort ? uri.port : 5432,
-      database: uri.pathSegments.single,
-      username: Uri.decodeComponent(userInfo.first),
-      password: userInfo.length == 1
-          ? null
-          : Uri.decodeComponent(userInfo.skip(1).join(':')),
-    ),
-    settings: pg.ConnectionSettings(
-      applicationName: 'harpy-workspace',
-      sslMode: sslMode == 'disable'
-          ? pg.SslMode.disable
-          : pg.SslMode.verifyFull,
-      connectTimeout: const Duration(seconds: 5),
-      queryTimeout: const Duration(seconds: 5),
-    ),
-  );
-  try {
-    return await connection.runTx((session) async {
-      await session.execute('SET TRANSACTION READ ONLY');
-      return action(session);
-    });
-  } finally {
-    await connection.close();
-  }
-}
-
 Future<WorkspaceDatabaseSchema> _inspectPostgres(String raw) =>
-    _withPostgres(raw, (session) async {
+    withReadOnlyPostgres(raw, (session) async {
       final objects = await session.execute('''
           SELECT table_type, table_schema, table_name
           FROM information_schema.tables
@@ -667,7 +612,7 @@ Future<WorkspaceDatabaseRows> queryWorkspaceDatabase(
       }
       return _withRemote(database, endpoint, (raw) async {
         if (database.engine == 'postgres') {
-          return _withPostgres(raw, (session) async {
+          return withReadOnlyPostgres(raw, (session) async {
             final result = await session.execute(
               parameters.isEmpty ? sql : pg.Sql.indexed(sql, substitution: '?'),
               parameters: parameters.isEmpty ? null : parameters,
@@ -810,7 +755,7 @@ Future<List<WorkspaceDatabaseColumn>> describeWorkspaceDatabaseObject(
   if (!workspaceDatabaseUsesSql(database)) return [];
   return _withRemote(database, endpoint, (raw) {
     if (database.engine == 'postgres') {
-      return _withPostgres(raw, (session) async {
+      return withReadOnlyPostgres(raw, (session) async {
         final rows = await session.execute(
           pg.Sql.indexed(
             'SELECT column_name, data_type FROM information_schema.columns '
