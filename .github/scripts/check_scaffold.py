@@ -141,6 +141,25 @@ def main():
         assert invalid["routes"]["availability"] == "unavailable"
         assert invalid["diagnostics"] == ["project_manifest_invalid"]
 
+        (project / "tickets.json").write_text(
+            json.dumps({"name": "tickets", "fields": ["title", "summary"]})
+        )
+        resource = run_dart(
+            *cli, "resource", "apply", "tickets.json",
+            cwd=project, check=True, capture_output=True, text=True,
+        )
+        generated = json.loads(resource.stdout)
+        assert generated["applied"]
+        declarations.write_text(json.dumps({
+            "schemaVersion": 1,
+            **generated["declarations"],
+        }))
+        resource_facts = inspect()
+        assert not resource_facts["diagnostics"]
+        assert resource_facts["routes"]["entries"] == generated["declarations"]["routes"]
+        assert resource_facts["migrations"]["entries"] == generated["declarations"]["migrations"]
+        run_dart("test", "test/resources/tickets_test.dart", cwd=project, check=True, timeout=60)
+
 
 if __name__ == "__main__":
     main()

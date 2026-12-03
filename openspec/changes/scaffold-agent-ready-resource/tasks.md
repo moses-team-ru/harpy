@@ -5,7 +5,7 @@
 
 ## 2. Generate and verify the first resource
 
-- [ ] 2.1 Add a deterministic resource plan with JSON output, conflict detection, and repeatable generation.
-- [ ] 2.2 Generate the migration, read service, HTTP endpoint, server-rendered view, and English OpenSpec draft.
-- [ ] 2.3 Generate fixtures and tests for authorized reads, cross-tenant denial, and HTML escaping.
+- [x] 2.1 Add a deterministic resource plan with JSON output, conflict detection, and repeatable generation.
+- [x] 2.2 Generate the migration, read service, HTTP endpoint, server-rendered view, and English OpenSpec draft.
+- [x] 2.3 Generate fixtures and tests for authorized reads, cross-tenant denial, and HTML escaping.
 - [ ] 2.4 Run the paired agent evaluation and record results against the baseline.

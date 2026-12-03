@@ -8,6 +8,7 @@ changes, inspect local databases, and run checks in Local mode.
 
 ### 🚀 Getting Started
 - **[Framework Overview](harpy_framework.md)** - Core concepts, installation, and your first API
+- **[Resource scaffolding](resource_scaffolding.md)** - Preview and generate a tenant-scoped resource
 - **[Configuration System](configuration.md)** - Environment variables, JSON files, and programmatic configuration
 - **[Quick Examples](examples.md)** - Common patterns and code samples
 

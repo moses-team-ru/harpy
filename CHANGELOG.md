@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Preview and generation for tenant-scoped SQLite resources with JSON and
+  server-rendered HTML, synthetic tests, and OpenSpec drafts.
 - Stripe webhook signature verification and a durable SQLite inbox for
   retryable local effects.
 - Read-only PostgreSQL schema snapshots and offline comparison for reviewing

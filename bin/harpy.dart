@@ -8,6 +8,7 @@ import 'package:harpy/src/cli/harpy_context.dart';
 import 'package:harpy/src/cli/harpy_spec.dart';
 import 'package:harpy/src/cli/project_cli_generator.dart';
 import 'package:harpy/src/cli/project_manifest.dart';
+import 'package:harpy/src/cli/resource_command.dart';
 import 'package:harpy/src/cli/schema_command.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
 import 'package:harpy/src/cli/workspace/terminal_workspace.dart';
@@ -89,6 +90,12 @@ void main(List<String> arguments) async {
       }
       stdout.writeln(jsonEncode(harpyProjectFacts(Directory.current.path)));
       break;
+    case 'resource':
+      exitCode = runResourceCommand(
+        arguments.skip(1).toList(),
+        root: Directory.current.path,
+      );
+      break;
     case 'schema':
       exitCode = await runSchemaCommand(arguments.skip(1).toList());
       break;
@@ -147,6 +154,8 @@ Usage:
 Available commands:
   create <project_name>  Create a new Harpy project with local CLI
   inspect --json         Report offline project metadata and diagnostics
+  resource <plan|apply> <declaration.json>
+                         Preview or generate a read-only resource
   schema inspect <DSN_ENV> <schema>...
                          Capture PostgreSQL schema metadata as JSON
   schema compare <baseline.json> <proposed.json>
