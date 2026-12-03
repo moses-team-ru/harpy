@@ -500,9 +500,18 @@ else:
         send(b'/db\r', '[Database]', 'fixture.sqlite', 'Connect MySQL…',
              'Connect MongoDB…', 'Connect Redis…')
         send(b'\x1b[B' * 5 + b'\r', '[Query]', 'table  tickets', 'Applied migrations', '001')
+        sidebar = [line.rsplit('│', 1)[-1] for line in frame_rows[2:-2]]
+        connect = next(index for index, line in enumerate(sidebar) if 'Connect Redis…' in line)
+        assert sidebar[connect + 1].strip().startswith('────')
+        assert sidebar[connect + 2].startswith('  fixture.sqlite')
+        assert any(line.startswith('    table  tickets') for line in sidebar)
+        assert b'\x1b[1m  fixture.sqlite' in transcript
         send(b'\x1b[Z', '[Database]', 'table  tickets')
         send(b'\x1b[B' * 2 + b'\r', '[Query]', 'SELECT * FROM "tickets"',
              'Synthetic ticket', 'id  INTEGER', 'title  TEXT', '50 rows')
+        sidebar = [line.rsplit('│', 1)[-1] for line in frame_rows[2:-2]]
+        assert any(line.startswith('  ⌄ table  tickets') for line in sidebar)
+        assert any(line.startswith('        id  INTEGER') for line in sidebar)
         send(b'\x15SELECT ti', 'SELECT title')
         assert b'\x1b[38;2;184;190;199mtle' in transcript
         send(b'\t FROM tic\t WHERE id = 7\r', 'SELECT title FROM tickets WHERE id = 7',
@@ -534,6 +543,13 @@ else:
         send(f'{external}\r'.encode(), 'view  external_view', 'Database schema loaded')
         send(b'\x1b', '[Task]', 'Draft a task')
         send(b'/connect mongo HARPY_TEST_MISSING_DSN\r', 'Set HARPY_TEST_MISSING_DSN')
+        if any(variable in env for variable in (
+            'HARPY_TEST_POSTGRES_DSN', 'HARPY_TEST_MYSQL_DSN',
+            'HARPY_TEST_MONGO_DSN', 'HARPY_TEST_REDIS_DSN',
+        )):
+            size(36, 156)
+            proc.send_signal(signal.SIGWINCH)
+            until('[Task]', 'Draft a task')
         if 'HARPY_TEST_POSTGRES_DSN' in env:
             send(b'/connect postgres HARPY_TEST_POSTGRES_DSN\r', 'public.harpy_fixture', 'PostgreSQL · read-only')
             send(b'\x1b', '[Task]', 'Draft a task')

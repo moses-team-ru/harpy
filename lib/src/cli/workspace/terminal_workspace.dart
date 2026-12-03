@@ -385,27 +385,53 @@ class _TerminalWorkspace {
         : _Panel.git;
   }
 
+  Map<WorkspaceDatabase, String?> _databaseSources(_Project project) {
+    final sources = <WorkspaceDatabase, String?>{
+      for (final connection in project.connections) connection: null,
+    };
+    for (final file in project.databases) {
+      final connection = (
+        engine: 'sqlite',
+        source: path.normalize(path.join(project.root, file.path)),
+      );
+      sources.putIfAbsent(connection, () => file.path);
+    }
+    if (project.databaseView case final view?) {
+      // Keep the open database directly above its objects.
+      final localPath = sources.remove(view.connection);
+      sources[view.connection] = localPath;
+    }
+    return sources;
+  }
+
+  String _databaseSourceLabel(WorkspaceDatabase connection, String? localPath) {
+    if (_project.databaseView case final view?
+        when view.connection == connection) {
+      if (view.endpoint case final endpoint?) {
+        return '${endpoint.container} · ${workspaceDatabasePortLabel(endpoint)}';
+      }
+    }
+    if (connection.engine == 'sqlite') {
+      return localPath ?? path.basename(connection.source);
+    }
+    return '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}';
+  }
+
   List<String> get _databaseEntries => [
     for (final engine in _databaseActions)
       if (engine == 'sqlite')
         'Open SQLite file…'
       else
         'Connect ${workspaceDatabaseEngines[engine]}…',
-    for (final connection in _project.connections)
-      if (connection.engine == 'sqlite')
-        'SQLite · ${path.basename(connection.source)}'
-      else
-        '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}',
-    for (final file in _project.databases) file.path,
+    for (final source in _databaseSources(_project).entries)
+      _databaseSourceLabel(source.key, source.value),
     if (_project.databaseView case final view?)
       for (final object in view.schema.objects)
         '${object.kind}  ${workspaceDatabaseObjectName(object)}',
   ];
 
   int get _databaseObjectStart =>
-      _databaseActions.length +
-      _project.connections.length +
-      _project.databases.length;
+      _databaseActions.length + _databaseSources(_project).length;
 
   List<_Panel> get _focusOrder => [
     for (final panel in _Panel.values)
@@ -897,18 +923,22 @@ class _TerminalWorkspace {
         if (index < _databaseActions.length) {
           project.connectionForm = _ConnectionForm(_databaseActions[index]);
           _focus(_Panel.query);
-        } else if (index <
-            _databaseActions.length + project.connections.length) {
-          await _inspectDatabase(
-            project,
-            project.connections[index - _databaseActions.length],
-          );
         } else if (index < _databaseObjectStart) {
-          final entry =
-              project.databases[index -
-                  _databaseActions.length -
-                  project.connections.length];
-          await _openWorkspaceSqlite(project, entry.path);
+          final source = _databaseSources(
+            project,
+          ).entries.elementAt(index - _databaseActions.length);
+          if (source.value case final localPath?) {
+            await _openWorkspaceSqlite(project, localPath);
+          } else {
+            final active = project.databaseView;
+            await _inspectDatabase(
+              project,
+              source.key,
+              endpoint: active?.connection == source.key
+                  ? active?.endpoint
+                  : null,
+            );
+          }
         } else if (project.databaseView case final view?) {
           if (view.running) return;
           final object = view.schema.objects[index - _databaseObjectStart];
@@ -1133,11 +1163,6 @@ class _TerminalWorkspace {
       _notice = 'Database is unavailable for preview.';
       return;
     }
-    final index = project.databases.indexWhere((file) => file.path == relative);
-    if (index >= 0) {
-      project.databaseIndex =
-          _databaseActions.length + project.connections.length + index;
-    }
     await _inspectDatabase(project, (engine: 'sqlite', source: filename));
   }
 
@@ -1226,14 +1251,11 @@ class _TerminalWorkspace {
         project.connections.add(connection);
         _saveConnections(project);
       }
-      final saved = project.connections.indexOf(connection);
-      if (identical(project, _project) &&
-          endpoint != null &&
-          schema.objects.isNotEmpty) {
-        project.databaseIndex = _databaseObjectStart;
-      } else if (saved >= 0) {
-        project.databaseIndex = _databaseActions.length + saved;
-      }
+      final objectsStart =
+          _databaseActions.length + _databaseSources(project).length;
+      project.databaseIndex = endpoint != null && schema.objects.isNotEmpty
+          ? objectsStart
+          : objectsStart - 1;
       if (identical(project, _project)) {
         _notice = 'Database schema loaded';
         if (_rightPanel != _Panel.database) _focus(_Panel.database);

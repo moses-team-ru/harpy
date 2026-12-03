@@ -216,8 +216,10 @@ List<_Line> _items(
   void Function(int)? select,
   bool focused = true,
   bool keepSelection = false,
+  bool showUnfocusedMarker = true,
   String Function(int)? tone,
   List<_Line> Function(int)? details,
+  List<_Line> Function(int)? before,
 }) {
   if (limit <= 0) return [];
   if (items.isEmpty) return [_line('  $empty', _muted)];
@@ -225,12 +227,13 @@ List<_Line> _items(
   final start = min(max(0, index - limit ~/ 2), max(0, items.length - limit));
   return [
     for (var item = start; item < min(items.length, start + limit); item++) ...[
+      if (before != null) ...before(item),
       _line(
         '${item != index
             ? '  '
             : focused
             ? '› '
-            : keepSelection
+            : keepSelection && showUnfocusedMarker
             ? '• '
             : '  '}${items[item]}',
         '${(focused || keepSelection) && item == index ? _selected : ''}${tone?.call(item) ?? ''}',
@@ -336,7 +339,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               _Panel.agents ||
               _Panel.board ||
               _Panel.query => _primary(width, body, 1),
-              _Panel.git || _Panel.database => _inspector(_panel, body),
+              _Panel.git || _Panel.database => _inspector(_panel, width, body),
             };
       for (var index = 0; index < body; index++) {
         writeRow(cell(_at(view, index), 1, width));
@@ -548,7 +551,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
       _rightPanel,
       () => _focus(_rightPanel),
     );
-    final inspector = _inspector(_rightPanel, inspectorHeight);
+    final inspector = _inspector(_rightPanel, width, inspectorHeight);
     return [
       ...inspector,
       for (var row = inspector.length; row < inspectorHeight; row++) _line(''),
@@ -1010,11 +1013,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     ];
   }
 
-  List<_Line> _inspector(_Panel panel, int height) {
+  List<_Line> _inspector(_Panel panel, int width, int height) {
     final project = _project;
     if (panel == _Panel.database) {
       final view = project.databaseView;
-      final endpoint = view?.endpoint;
       final object = view?.object;
       final objectIndex = object == null
           ? -1
@@ -1031,10 +1033,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
             details.add(
               _line(
                 view.schemaError != null
-                    ? '    Schema unavailable'
+                    ? '        Schema unavailable'
                     : columns == null
-                    ? '    Loading schema…'
-                    : '    No columns',
+                    ? '        Loading schema…'
+                    : '        No columns',
                 view.schemaError == null ? _muted : _removed,
               ),
             );
@@ -1047,19 +1049,30 @@ extension _WorkspaceScreen on _TerminalWorkspace {
             final more = columns.length > room;
             for (final column
                 in columns.skip(start.toInt()).take(more ? count - 1 : count)) {
-              details.add(_line('    ${column.name}  ${column.type}', _muted));
+              details.add(
+                _line('        ${column.name}  ${column.type}', _muted),
+              );
             }
             if (more) {
               details.add(
-                _line('    PgUp/PgDn · ${start + 1}/${columns.length}', _muted),
+                _line(
+                  '        PgUp/PgDn · ${start + 1}/${columns.length}',
+                  _muted,
+                ),
               );
             }
           }
         }
       }
       final entries = _databaseEntries;
-      if (details.isNotEmpty) {
-        entries[objectIndex] = '⌄ ${entries[objectIndex]}';
+      final actions = _TerminalWorkspace._databaseActions.length;
+      final objectStart = _databaseObjectStart;
+      final hasSources = entries.length > actions;
+      for (var index = objectStart; index < entries.length; index++) {
+        final marker = index == objectIndex && view!.schemaExpanded
+            ? '⌄ '
+            : '  ';
+        entries[index] = '$marker${entries[index]}';
       }
       return [
         _title('DATABASE', _Panel.database),
@@ -1068,21 +1081,22 @@ extension _WorkspaceScreen on _TerminalWorkspace {
             '  ${workspaceDatabaseEngines[view.connection.engine]} · read-only',
           null => '  Connections · read-only',
         }, _muted),
-        if (endpoint != null)
-          _line(
-            '  ${endpoint.container} · ${workspaceDatabasePortLabel(endpoint)}',
-            _accent,
-          ),
         ..._items(
           entries,
           selected: project.databaseIndex,
-          limit: height - (endpoint == null ? 2 : 3) - details.length,
+          limit: height - (hasSources ? 3 : 2) - details.length,
+          before: (index) => index == actions
+              ? [_line('  ${'─' * max(0, width - 4)}', _divider)]
+              : const [],
           details: (index) => index == objectIndex ? details : const [],
           focused: _panel == _Panel.database,
           keepSelection: true,
+          showUnfocusedMarker: false,
           empty: 'No databases',
-          tone: (index) => index < _TerminalWorkspace._databaseActions.length
+          tone: (index) => index < actions
               ? _accent
+              : index < objectStart
+              ? '$_blue$_bold'
               : _blue,
           panel: _Panel.database,
           select: (index) {
