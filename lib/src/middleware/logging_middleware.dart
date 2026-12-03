@@ -31,6 +31,7 @@ class LoggingMiddleware implements Middleware {
     'authorization',
     'proxy-authorization',
     'cookie',
+    'stripe-signature',
   };
 
   @override
@@ -56,7 +57,9 @@ class LoggingMiddleware implements Middleware {
 
         var forwardedRequest = request;
 
-        if (logBody && _hasBody(request)) {
+        if (logBody &&
+            _hasBody(request) &&
+            !request.headers.containsKey('stripe-signature')) {
           try {
             // Read body only once and create new request with it
             final bodyBytes = await request.read().toList();

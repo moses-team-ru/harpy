@@ -34,6 +34,9 @@ class Request {
   /// Add a route parameter
   void addParam(String key, String value) => _params[key] = value;
 
+  /// Reads the raw request body once as a byte stream.
+  Stream<List<int>> read() => _request.read();
+
   /// Get request body as string
   Future<String> text() => _request.readAsString();
 

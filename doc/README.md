@@ -16,6 +16,7 @@ changes, inspect local databases, and run checks in Local mode.
 - **[Routing System](routing.md)** - URL routing, parameters, sub-routers, and route matching
 - **[Server Implementation](server.md)** - Server lifecycle, HTTPS, and deployment
 - **[Middleware System](middleware.md)** - Built-in and custom middleware
+- **[Stripe webhooks](webhooks.md)** - Signature verification and durable delivery
 
 ### 🗄️ Database & Persistence
 - **[Database Overview](database.md)** - ORM concepts, adapters, and connection management
