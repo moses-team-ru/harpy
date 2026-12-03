@@ -552,6 +552,16 @@ class _TerminalWorkspace {
         }
         continue;
       }
+      // Application cursor mode sends SS3 in place of CSI for these keys.
+      if (_keys.startsWith('\x1bO')) {
+        if (_keys.length == 2) break;
+        final key = _keys[2];
+        if ('ABCDFH'.contains(key)) {
+          _keys = _keys.substring(3);
+          if (!_pasting) _key('\x1b[$key');
+          continue;
+        }
+      }
       if (_keys.startsWith('\x1b[')) {
         final match = RegExp(r'^\x1b\[[0-9;?]*[A-Za-z~]').firstMatch(_keys);
         if (match == null) {
