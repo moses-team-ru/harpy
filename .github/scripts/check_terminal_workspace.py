@@ -30,6 +30,20 @@ with tempfile.TemporaryDirectory(prefix='harpy-tui-') as temp:
     other.mkdir()
     helpers = Path(temp) / 'agents'
     helpers.mkdir()
+    docker = helpers / 'docker'
+    docker.write_text("""#!/bin/sh
+if [ "$1" = context ]; then
+  printf '%s\n' unix:///fixture/docker.sock
+else
+  printf '%s\t%s\n' fixture-pg '127.0.0.1:15432->5432/tcp'
+  printf '%s\t%s\n' fixture-pg-alt '127.0.0.1:25432->5432/tcp'
+  if [ -n "$HARPY_TEST_CONTAINER_REDIS_PORT" ]; then
+    printf '%s\t%s\n' fixture-redis-alt '127.0.0.1:1->6379/tcp'
+    printf '%s\t%s\n' fixture-redis "127.0.0.1:$HARPY_TEST_CONTAINER_REDIS_PORT->6379/tcp"
+  fi
+fi
+""")
+    docker.chmod(0o755)
     agent = helpers / 'codex'
     agent.write_text(f'#!{sys.executable}\n' + '''import json
 import os
@@ -192,7 +206,10 @@ else:
     with sqlite3.connect(external) as db:
         db.execute('CREATE VIEW external_view AS SELECT 1 AS id')
     with sqlite3.connect(project / 'fixture.sqlite') as db:
-        db.execute('CREATE TABLE tickets (id INTEGER PRIMARY KEY)')
+        db.execute('CREATE TABLE tickets (id INTEGER PRIMARY KEY, title TEXT NOT NULL)')
+        db.execute("INSERT INTO tickets VALUES (7, 'Synthetic ticket')")
+        db.executemany('INSERT INTO tickets VALUES (?, ?)',
+                       [(i, f'Paged ticket {i}') for i in range(100, 156)])
         db.execute('CREATE TABLE _harpy_migrations (version TEXT)')
         db.execute("INSERT INTO _harpy_migrations VALUES ('001')")
 
@@ -215,6 +232,7 @@ else:
         'TMPDIR': temp,
         'PATH': f"{helpers}{os.pathsep}{os.environ['PATH']}",
     }
+    env.pop('NO_COLOR', None)
 
     def launch():
         return subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
@@ -481,14 +499,44 @@ else:
         until('WORKSPACES', 'PROJECT FILES', 'Draft a task')
         send(b'/db\r', '[Database]', 'fixture.sqlite', 'Connect MySQL…',
              'Connect MongoDB…', 'Connect Redis…')
-        send(b'\x1b[B' * 5 + b'\r', 'table  tickets', 'Applied migrations', '001')
+        send(b'\x1b[B' * 5 + b'\r', '[Query]', 'table  tickets', 'Applied migrations', '001')
+        send(b'\x1b[Z', '[Database]', 'table  tickets')
+        send(b'\x1b[B' * 2 + b'\r', '[Query]', 'SELECT * FROM "tickets"',
+             'Synthetic ticket', 'id  INTEGER', 'title  TEXT', '50 rows')
+        send(b'\x15SELECT ti', 'SELECT title')
+        assert b'\x1b[38;2;184;190;199mtle' in transcript
+        send(b'\t FROM tic\t WHERE id = 7\r', 'SELECT title FROM tickets WHERE id = 7',
+             'Synthetic ticket', '1 row')
+        send(b'\x15DELETE FROM tickets\r', 'Use SELECT columns FROM table')
+        send(b'\x15SELECT title FROM tickets WHERE id = 8\r', 'No rows matched')
+        send(b'\x15SELECT title FROM tickets WHERE id >= 100 ORDER BY id\r',
+             'Page 1', 'Paged ticket 100', 'PgDn next')
+        send(b'\x1b[6~', 'Page 2', 'Paged ticket 150', 'PgUp back')
+        send(b'\x1b[5~', 'Page 1', 'Paged ticket 100')
         send(b'\x1b', '[Task]', 'Draft a task')
-        send(b'/db\r\x1b[5~\r', '/connect sqlite')
+        send(b'/find fixture.sqlite\r', '[Project]', 'fixture.sqlite')
+        send(b'\r', '[Query]', 'SQLite', 'table  tickets', 'Applied migrations')
+        send(b'\x1b', '[Task]', 'Draft a task')
+        send(b'/db\r\x1b[B\r', 'CONNECT · PostgreSQL', 'Find Docker ports')
+        send(b'\x0c', 'fixture-pg', '127.0.0.1:25432')
+        send(b'\x1b[B\x1b[B\r', 'Docker · fixture-pg-alt · 127.0.0.1:25432')
+        send(b'HARPY_TEST_MISSING_DSN\r', 'Set HARPY_TEST_MISSING_DSN')
+        send(b'\x1b', '[Task]', 'Draft a task')
+        if 'HARPY_TEST_CONTAINER_REDIS_PORT' in env:
+            send(b'/db\r' + b'\x1b[B' * 4 + b'\r', 'CONNECT · Redis')
+            port = env['HARPY_TEST_CONTAINER_REDIS_PORT']
+            send(b'\x0c', 'fixture-redis-alt', f'fixture-redis  127.0.0.1:{port}')
+            click(None, f'fixture-redis  127.0.0.1:{port}', '[Query]', 'Redis · read-only',
+                  'Database schema loaded', 'harpy-fixture-key')
+            send(b'GET harpy-fixture-key\r', 'synthetic-fixture-value')
+            send(b'\x1b', '[Task]', 'Draft a task')
+        send(b'/db\r\x1b[5~\r', 'CONNECT · SQLite', 'bind-mounted file')
         send(f'{external}\r'.encode(), 'view  external_view', 'Database schema loaded')
-        send(b'/connect postgres HARPY_TEST_MISSING_DSN\r', 'Set HARPY_TEST_MISSING_DSN')
+        send(b'\x1b', '[Task]', 'Draft a task')
         send(b'/connect mongo HARPY_TEST_MISSING_DSN\r', 'Set HARPY_TEST_MISSING_DSN')
         if 'HARPY_TEST_POSTGRES_DSN' in env:
             send(b'/connect postgres HARPY_TEST_POSTGRES_DSN\r', 'public.harpy_fixture', 'PostgreSQL · read-only')
+            send(b'\x1b', '[Task]', 'Draft a task')
         for engine, variable, expected in (
             ('mysql', 'HARPY_TEST_MYSQL_DSN', 'harpy_marker'),
             ('mongo', 'HARPY_TEST_MONGO_DSN', 'collection  tickets'),
@@ -496,6 +544,7 @@ else:
         ):
             if variable in env:
                 send(f'/connect {engine} {variable}\r'.encode(), expected, 'Database schema loaded')
+                send(b'\x1b', '[Task]', 'Draft a task')
         send(b'/agents\r\x1b[B\r', 'Selected Codex')
         quit_cli()
         assert b'\x1b[?1049l' in transcript

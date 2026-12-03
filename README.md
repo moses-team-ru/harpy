@@ -172,10 +172,11 @@ to switch between the preview and diff when both are available.
 ### Inspect a database
 
 Open `/db` and choose a discovered SQLite file to see tables, views, and
-recorded Harpy migrations. The same panel offers read-only connections to
-PostgreSQL, MySQL, MongoDB, and Redis.
+recorded Harpy migrations. Open an object from the right pane to preview
+its rows and edit the read-only query. Connection helpers for PostgreSQL,
+MySQL, MongoDB, and Redis can find published Docker ports.
 
-![Read-only SQLite inspector showing tables, a view, and three applied migrations](assets/screenshots/database.webp)
+![Read-only SQLite query with paged ticket rows and the expanded table schema](assets/screenshots/database.webp)
 
 ## 📖 Documentation
 
@@ -885,10 +886,10 @@ open workspace.
   workspace, or `/skill auto` to let the profile choose. The CLI exposes
   the same instructions through `harpy skill <name>`. The canonical
   references are in [Harpy Development](skills/harpy-development/SKILL.md).
-- **Database** discovers SQLite files and offers read-only inspection of
-  PostgreSQL, MySQL, MongoDB, and Redis. Select an engine and enter an
-  environment variable name containing its connection URI. Harpy remembers
-  the reference after a successful inspection. [Database setup](doc/database.md#terminal-database-inspector)
+- **Database** discovers SQLite files and offers read-only query previews for
+  SQLite, PostgreSQL, MySQL, MongoDB, and Redis. Choose an engine to open the
+  connection helper. Harpy remembers the file path or the environment
+  variable name after a successful connection. [Database setup](doc/database.md#terminal-database-inspector)
 - **Board** stores tasks by project. Enter a title and an optional description.
   Press `n` to add a card, Enter to edit it, or `s` to go to **Spec file**.
   Use Tab to complete a Markdown path in that field. Use the arrows to switch

@@ -27,6 +27,7 @@ const _divider = '\x1b[38;2;100;121;148m';
 const _cardInputInset = 15;
 const _cardFormHeight = 6;
 const _bold = '\x1b[1m';
+const _inputHint = '\x1b[38;2;184;190;199m';
 const _muted = '\x1b[38;2;148;163;183m';
 const _blue = '\x1b[38;2;135;192;255m';
 const _violet = '\x1b[38;2;201;173;255m';
@@ -49,6 +50,40 @@ _Line _line(
 
 _Line _columns(List<_Cell> cells) =>
     (text: '', tone: '', cells: cells, panel: null, action: null);
+
+_Line _inputLine(
+  String prefix,
+  String typed,
+  String hint,
+  int width,
+  String tone,
+  _Panel? panel,
+  void Function()? action,
+) {
+  final leading = '$prefix$typed';
+  final used = leading.runes.fold(0, (total, rune) => total + _cells(rune));
+  return (
+    text: '',
+    tone: '',
+    cells: [
+      (text: leading, tone: tone, width: used),
+      (text: hint, tone: '$tone$_inputHint', width: max(0, width - used)),
+    ],
+    panel: panel,
+    action: action,
+  );
+}
+
+String _completionHint(String prefix, Iterable<String> choices) {
+  final lower = prefix.toLowerCase();
+  for (final choice in choices) {
+    if (choice.length > prefix.length &&
+        choice.toLowerCase().startsWith(lower)) {
+      return choice.substring(prefix.length);
+    }
+  }
+  return '';
+}
 
 String _fileTone(WorkspaceFile file) {
   if (file.directory) return _blue;
@@ -105,6 +140,7 @@ String _panelName(_Panel panel) => switch (panel) {
   _Panel.board => 'Board',
   _Panel.git => 'Git',
   _Panel.database => 'Database',
+  _Panel.query => 'Query',
 };
 
 bool get _useColor =>
@@ -181,13 +217,14 @@ List<_Line> _items(
   bool focused = true,
   bool keepSelection = false,
   String Function(int)? tone,
+  List<_Line> Function(int)? details,
 }) {
   if (limit <= 0) return [];
   if (items.isEmpty) return [_line('  $empty', _muted)];
   final index = selected.clamp(0, items.length - 1);
   final start = min(max(0, index - limit ~/ 2), max(0, items.length - limit));
   return [
-    for (var item = start; item < min(items.length, start + limit); item++)
+    for (var item = start; item < min(items.length, start + limit); item++) ...[
       _line(
         '${item != index
             ? '  '
@@ -200,6 +237,8 @@ List<_Line> _items(
         panel,
         select == null ? null : () => select(item),
       ),
+      if (details != null) ...details(item),
+    ],
   ];
 }
 
@@ -295,7 +334,8 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               _Panel.project => _navigator(body),
               _Panel.composer ||
               _Panel.agents ||
-              _Panel.board => _primary(width, body, 1),
+              _Panel.board ||
+              _Panel.query => _primary(width, body, 1),
               _Panel.git || _Panel.database => _inspector(_panel, body),
             };
       for (var index = 0; index < body; index++) {
@@ -320,6 +360,13 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         final window = _inputWindow(_project.composer, max(1, centerWidth - 4));
         final column = min(width, centerLeft + 4 + window.cursor);
         screen.write('\x1b[${body + 1};${column}H\x1b[?25h');
+      } else if ((_panel, _databaseInput) case (
+        _Panel.query,
+        final input?,
+      ) when _project.connectionForm?.portCursor == null) {
+        final window = _inputWindow(input, max(1, centerWidth - 4));
+        final column = min(width, centerLeft + 4 + window.cursor);
+        screen.write('\x1b[4;${column}H\x1b[?25h');
       } else if (editor != null && body >= _cardFormHeight) {
         final window = _inputWindow(
           editor.input,
@@ -338,10 +385,14 @@ extension _WorkspaceScreen on _TerminalWorkspace {
   }
 
   String _navigation(int width, {required bool wide}) {
-    const groups = {
+    final groups = {
       'Workspace': [_Panel.project],
       'Work': [_Panel.composer, _Panel.agents, _Panel.board],
-      'Inspect': [_Panel.git, _Panel.database],
+      'Inspect': [
+        _Panel.git,
+        _Panel.database,
+        if (_databaseInput != null) _Panel.query,
+      ],
     };
     String label(_Panel panel) =>
         panel == _Panel.composer && _project.selectedAgent != null
@@ -366,7 +417,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           4 +
           group.value.fold(0, (size, panel) => size + label(panel).length + 3),
     );
-    final plainWidth = _Panel.values.fold(
+    final plainWidth = _focusOrder.fold(
       0,
       (size, panel) => size + label(panel).length + 3,
     );
@@ -543,7 +594,27 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               '[ / ]  Move stage',
             ],
             _Panel.git => ['↑↓  Select change', 'Enter  Open diff'],
-            _Panel.database => ['↑↓  Select database', 'Enter  Open schema'],
+            _Panel.database => [
+              '↑↓  Select database or object',
+              'Enter  Open',
+              if (_databaseInput != null) 'Tab  Query',
+            ],
+            _Panel.query when _project.connectionForm != null => [
+              if (_project.connectionForm?.ports?.isNotEmpty ?? false)
+                '↓  Select container · Enter  Open'
+              else
+                'Enter  Connect',
+              if (_project.connectionForm?.engine == 'sqlite')
+                'Tab  Complete path'
+              else
+                'Ctrl-L  Find Docker ports',
+              'Esc  Close connection helper',
+            ],
+            _Panel.query => [
+              'Enter  Run read-only query',
+              'Tab Complete · ↑↓ Rows',
+              'PgUp/PgDn Pages · Ctrl-←→ Cols',
+            ],
           };
     return [
       _line('  KEYBOARD SHORTCUTS', '$_surface$_bold'),
@@ -583,6 +654,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     return switch (_primaryPanel) {
       _Panel.agents => _agentList(height),
       _Panel.board => _boardView(width, height, left),
+      _Panel.query => _databaseScreen(width, height),
       _ => _center(width, height, left),
     };
   }
@@ -591,7 +663,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     _line('  COMMAND PALETTE', '$_surface$_accent'),
     _line(
       '  > Search commands: ${_paletteQuery.isEmpty ? 'type to filter' : _paletteQuery}',
-      _selected,
+      _paletteQuery.isEmpty ? '$_selected$_inputHint' : _selected,
     ),
     ..._items(
       _filteredCommands.map((command) => command.label).toList(),
@@ -771,8 +843,23 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           ? _inputWindow(value, max(1, width - _cardInputInset)).text
           : value.text;
       final marker = active ? '›' : ' ';
-      return _line(
-        '  ${field.label.padRight(_cardInputInset - 4)}$marker $window',
+      final placeholder = switch (field) {
+        _CardField.title => 'Task title',
+        _CardField.description => 'Optional details',
+        _CardField.spec => 'Optional Markdown path',
+      };
+      final hint = value.text.isEmpty
+          ? placeholder
+          : active &&
+                field == _CardField.spec &&
+                value.cursor == value.text.runes.length
+          ? _completionHint(value.text, _specChoices(value.text))
+          : '';
+      return _inputLine(
+        '  ${field.label.padRight(_cardInputInset - 4)}$marker ',
+        window,
+        hint,
+        width,
         active ? _selected : _pane,
         _Panel.board,
         () {
@@ -926,14 +1013,73 @@ extension _WorkspaceScreen on _TerminalWorkspace {
   List<_Line> _inspector(_Panel panel, int height) {
     final project = _project;
     if (panel == _Panel.database) {
+      final view = project.databaseView;
+      final endpoint = view?.endpoint;
+      final object = view?.object;
+      final objectIndex = object == null
+          ? -1
+          : _databaseObjectStart + view!.schema.objects.indexOf(object);
+      final details = <_Line>[];
+      if (view != null &&
+          view.schemaExpanded &&
+          object != null &&
+          (objectIndex - project.databaseIndex).abs() < max(1, height ~/ 3)) {
+        final columns = view.columns[object];
+        final room = min(7, max(0, height ~/ 2 - 1));
+        if (room > 0) {
+          if (columns == null || columns.isEmpty) {
+            details.add(
+              _line(
+                view.schemaError != null
+                    ? '    Schema unavailable'
+                    : columns == null
+                    ? '    Loading schema…'
+                    : '    No columns',
+                view.schemaError == null ? _muted : _removed,
+              ),
+            );
+          } else {
+            final count = min(columns.length, room);
+            final start = view.schemaOffset.clamp(
+              0,
+              max(0, columns.length - count + 1),
+            );
+            final more = columns.length > room;
+            for (final column
+                in columns.skip(start.toInt()).take(more ? count - 1 : count)) {
+              details.add(_line('    ${column.name}  ${column.type}', _muted));
+            }
+            if (more) {
+              details.add(
+                _line('    PgUp/PgDn · ${start + 1}/${columns.length}', _muted),
+              );
+            }
+          }
+        }
+      }
+      final entries = _databaseEntries;
+      if (details.isNotEmpty) {
+        entries[objectIndex] = '⌄ ${entries[objectIndex]}';
+      }
       return [
         _title('DATABASE', _Panel.database),
-        _line('  Metadata · read-only', _muted),
+        _line(switch (project.databaseView) {
+          final view? =>
+            '  ${workspaceDatabaseEngines[view.connection.engine]} · read-only',
+          null => '  Connections · read-only',
+        }, _muted),
+        if (endpoint != null)
+          _line(
+            '  ${endpoint.container} · ${workspaceDatabasePortLabel(endpoint)}',
+            _accent,
+          ),
         ..._items(
-          _databaseEntries,
+          entries,
           selected: project.databaseIndex,
-          limit: height - 2,
+          limit: height - (endpoint == null ? 2 : 3) - details.length,
+          details: (index) => index == objectIndex ? details : const [],
           focused: _panel == _Panel.database,
+          keepSelection: true,
           empty: 'No databases',
           tone: (index) => index < _TerminalWorkspace._databaseActions.length
               ? _accent
@@ -972,6 +1118,235 @@ extension _WorkspaceScreen on _TerminalWorkspace {
       ),
     ];
   }
+
+  List<_Line> _databaseScreen(int width, int height) {
+    final form = _project.connectionForm;
+    final view = _project.databaseView;
+    final input = _databaseInput;
+    if (input == null || height < 4) return [];
+    final window = _inputWindow(input, max(1, width - 4));
+    final engine = form?.engine ?? view!.connection.engine;
+    final label = workspaceDatabaseEngines[engine];
+    final container = form != null && engine != 'sqlite';
+    final placeholder = form != null
+        ? (container ? 'Environment variable name' : 'SQLite path on this host')
+        : switch (engine) {
+            'mongo' => 'Select a collection and edit its JSON filter',
+            'redis' => 'GET key',
+            _ => 'SELECT * FROM a table in the navigator',
+          };
+    final String hint;
+    if (input.text.isEmpty) {
+      hint = placeholder;
+    } else if (input.cursor == input.text.runes.length &&
+        form?.portCursor == null) {
+      if (form?.engine == 'sqlite') {
+        hint = _completionHint(input.text, _fileChoices(input.text));
+      } else if (form == null &&
+          view != null &&
+          workspaceDatabaseUsesSql(view.connection)) {
+        final (:start, :choices) = _databaseQueryChoices(view);
+        hint = _completionHint(
+          String.fromCharCodes(input.text.runes.skip(start)),
+          choices,
+        );
+      } else {
+        hint = '';
+      }
+    } else {
+      hint = '';
+    }
+    final ready =
+        (input.text.trim().isNotEmpty ||
+            (form?.endpoint != null && form!.canConnectWithoutUri)) &&
+        !_project.inspectingDatabase &&
+        !(view?.running ?? false);
+    final lines = [
+      _title(
+        form != null ? 'CONNECT · $label' : 'QUERY · $label · read-only',
+        _Panel.query,
+      ),
+      _inputLine(
+        '  › ',
+        window.text,
+        hint,
+        width,
+        _panel == _Panel.query && form?.portCursor == null
+            ? _selected
+            : _surface,
+        _Panel.query,
+        () {
+          form?.portCursor = null;
+          _focus(_Panel.query);
+        },
+      ),
+      _line(
+        form != null ? '  [Connect]' : '  [Run query]',
+        ready ? _primaryAction : _muted,
+        _Panel.query,
+        ready
+            ? () {
+                _focus(_Panel.query);
+                if (form == null) {
+                  unawaited(_activate());
+                } else {
+                  unawaited(_submitConnectionForm(form));
+                }
+              }
+            : null,
+      ),
+      _line('─' * width, _divider),
+    ];
+    if (form != null) {
+      final endpoint = form.endpoint;
+      final ports = form.ports;
+      lines.addAll([
+        if (endpoint != null)
+          _line(
+            '  Docker · ${endpoint.container} · ${workspaceDatabasePortLabel(endpoint)}',
+            _accent,
+          ),
+        if (!container) ...[
+          _line('  Enter a path to an existing SQLite file.'),
+          _line('  In Docker, use the host path of a bind-mounted file.'),
+        ] else ...[
+          if (endpoint != null && !form.canConnectWithoutUri)
+            _line('  Enter the variable with the user and database URI.'),
+          if (endpoint != null && form.canConnectWithoutUri)
+            _line(
+              '  Use a URI variable for credentials, TLS or another database.',
+            ),
+          if (endpoint == null && ports == null && !form.finding)
+            _line('  Enter a URI variable name or choose a container.'),
+          _line(
+            form.finding
+                ? '  Finding published ports…'
+                : '  [Find Docker ports]  Ctrl-L',
+            form.finding ? _muted : _button,
+            _Panel.query,
+            form.finding ? null : () => unawaited(_findContainerPorts(form)),
+          ),
+          if (form.portError case final error?)
+            for (final part in _wrap(error, max(1, width - 4)))
+              _line('  $part', _removed),
+        ],
+      ]);
+      if (ports != null) {
+        lines.addAll(
+          _items(
+            [
+              for (final port in ports)
+                '${port.container}  ${workspaceDatabasePortLabel(port)}',
+            ],
+            selected: form.portCursor ?? 0,
+            focused: _panel == _Panel.query && form.portCursor != null,
+            limit: height - lines.length,
+            empty: 'No published ports found for this engine.',
+            tone: (_) => _blue,
+            panel: _Panel.query,
+            select: (index) {
+              _focus(_Panel.query);
+              unawaited(_chooseContainerPort(form, ports[index]));
+            },
+          ),
+        );
+      }
+      return lines.take(height).toList();
+    }
+    final opened = view!;
+    final result = opened.result;
+    final object = opened.object;
+    final objectLabel =
+        object != null &&
+            (engine == 'mongo' ||
+                input.text ==
+                    workspaceDatabaseObjectQuery(opened.connection, object))
+        ? ' · ${workspaceDatabaseObjectName(object)}'
+        : '';
+    lines.add(_line('  RESULTS$objectLabel', '$_surface$_bold'));
+    if (opened.running) {
+      lines.add(_line('  Running query…', _warning));
+    } else if (opened.error case final error?) {
+      for (final text in _wrap(error, max(1, width - 4))) {
+        lines.add(_line('  $text', _removed));
+      }
+    } else if (result == null) {
+      lines.add(
+        _line('  Select an object in Database to preview rows.', _muted),
+      );
+      if (opened.schema.objects.isEmpty) {
+        lines.add(_line('  No visible objects found.', _muted));
+      }
+      for (final detail in opened.schema.details) {
+        lines.add(_line('  $detail', _muted));
+      }
+    } else if (result.rows.isEmpty) {
+      lines.add(_line('  No rows matched.', _muted));
+    } else {
+      final remaining = max(0, height - lines.length - 2);
+      final widths = <int>[];
+      var available = width - 2;
+      for (
+        var index = opened.firstColumn;
+        index < result.columns.length && available > 0;
+        index++
+      ) {
+        int measure(String text) =>
+            text.runes.take(30).fold(0, (size, rune) => size + _cells(rune));
+        var cell = measure(result.columns[index]);
+        for (final row in result.rows) {
+          cell = max(cell, measure(_databaseCell(row[index])));
+        }
+        final preferred = (cell + 2).clamp(7, 32);
+        if (widths.isNotEmpty && preferred > available) break;
+        final size = min(preferred, available);
+        widths.add(size);
+        available -= size;
+      }
+      final columns = result.columns
+          .skip(opened.firstColumn)
+          .take(widths.length)
+          .toList();
+      _Line row(List<Object?> values, String tone) => _columns([
+        (text: '  ', tone: tone, width: 2),
+        for (final (index, value) in values.indexed)
+          (text: _databaseCell(value), tone: tone, width: widths[index]),
+      ]);
+      final offset = opened.offset.clamp(
+        0,
+        max(0, result.rows.length - remaining),
+      );
+      lines
+        ..add(
+          _line(
+            '  Page ${opened.page + 1} · ${result.rows.length} ${result.rows.length == 1 ? 'row' : 'rows'}'
+            '${result.hasMore ? ' · PgDn next' : ''}${opened.page > 0 ? ' · PgUp back' : ''}'
+            ' · cols ${opened.firstColumn + 1}–${opened.firstColumn + columns.length}/${result.columns.length}',
+            _muted,
+          ),
+        )
+        ..add(row(columns, '$_surface$_blue'));
+      for (final (index, values)
+          in result.rows.skip(offset.toInt()).take(remaining).indexed) {
+        lines.add(
+          row(
+            values.skip(opened.firstColumn).take(columns.length).toList(),
+            index.isEven ? '' : _surface,
+          ),
+        );
+      }
+    }
+    return lines.take(height).toList();
+  }
+
+  String _databaseCell(Object? value) => switch (value) {
+    null => 'NULL',
+    final List<int> bytes => utf8.decode(
+      bytes.take(256).toList(),
+      allowMalformed: true,
+    ),
+    _ => value.toString(),
+  };
 
   List<_Line> _center(int width, int height, int left) {
     if (height < 5) {
@@ -1129,8 +1504,21 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     return [
       ...shown,
       for (var i = shown.length; i < bodyHeight; i++) _line(''),
-      _line(
-        '  › ${project.composer.text.isEmpty ? placeholder : window.text}',
+      _inputLine(
+        '  › ',
+        window.text,
+        project.composer.text.isEmpty
+            ? placeholder
+            : _panel == _Panel.composer &&
+                  project.composer.cursor ==
+                      project.composer.text.runes.length &&
+                  project.composer.text.startsWith('/')
+            ? _completionHint(
+                project.composer.text,
+                _commandChoices(project.composer.text),
+              )
+            : '',
+        width,
         _panel == _Panel.composer ? _selected : _surface,
         _Panel.composer,
         () => _focus(_Panel.composer),

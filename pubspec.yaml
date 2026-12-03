@@ -20,7 +20,7 @@ screenshots:
     path: assets/screenshots/board.webp
   - description: Syntax-highlighted YAML file preview alongside the Git change list.
     path: assets/screenshots/file-preview.webp
-  - description: Read-only SQLite inspector showing tables, views, and applied Harpy migrations.
+  - description: Read-only SQLite query with paged ticket rows and the expanded table schema.
     path: assets/screenshots/database.webp
 
 environment:

@@ -25,7 +25,7 @@ Future<void> runTerminalWorkspace({
   await _TerminalWorkspace(await workspaceRoot(root), version).run();
 }
 
-enum _Panel { project, composer, agents, board, git, database }
+enum _Panel { project, composer, agents, board, git, database, query }
 
 enum _ProjectSection { workspaces, files }
 
@@ -72,20 +72,35 @@ class _TextInput {
 
   String text;
   int cursor;
-  List<String> _matches = const [];
+  List<({String text, int cursor})> _matches = const [];
   int _match = -1;
 
-  void complete(List<String> Function(String) suggestions) {
-    if (cursor != text.runes.length) return;
+  void complete(List<String> Function(String) suggestions, {int? start}) {
+    if (start == null && cursor != text.runes.length) return;
     if (_matches.isEmpty) {
-      _matches = suggestions(text).where((match) => match != text).toList();
+      final runes = text.runes.toList();
+      final offset = start ?? 0;
+      final before = String.fromCharCodes(runes.take(offset));
+      final token = String.fromCharCodes(runes.sublist(offset, cursor));
+      final after = String.fromCharCodes(runes.skip(cursor));
+      _matches = [
+        for (final suggestion in suggestions(token))
+          if (suggestion != token)
+            (
+              text: '$before$suggestion$after',
+              cursor: offset + suggestion.runes.length,
+            ),
+      ];
       _match = -1;
     }
     if (_matches.isEmpty) return;
     _match = (_match + 1) % _matches.length;
-    text = _matches[_match];
-    cursor = text.runes.length;
-    if (_matches.length == 1 && text.endsWith(path.separator)) {
+    final next = _matches[_match];
+    text = next.text;
+    cursor = next.cursor;
+    if (start == null &&
+        _matches.length == 1 &&
+        text.endsWith(path.separator)) {
       _matches = const [];
     }
   }
@@ -172,6 +187,40 @@ class _CardEditor {
   }
 }
 
+class _DatabaseView {
+  _DatabaseView(this.connection, this.schema, this.endpoint);
+
+  final WorkspaceDatabase connection;
+  final WorkspaceDatabaseSchema schema;
+  final WorkspaceDatabasePort? endpoint;
+  WorkspaceDatabaseObject? object;
+  _TextInput input = _TextInput();
+  WorkspaceDatabaseRows? result;
+  final columns = <WorkspaceDatabaseObject, List<WorkspaceDatabaseColumn>>{};
+  bool schemaExpanded = false;
+  String? schemaError;
+  int schemaOffset = 0;
+  int page = 0;
+  String? submittedQuery;
+  String? error;
+  int offset = 0;
+  int firstColumn = 0;
+  bool running = false;
+}
+
+class _ConnectionForm {
+  _ConnectionForm(this.engine);
+
+  final String engine;
+  final input = _TextInput();
+  bool finding = false;
+  List<WorkspaceDatabasePort>? ports;
+  String? portError;
+  int? portCursor;
+  WorkspaceDatabasePort? endpoint;
+  bool get canConnectWithoutUri => engine == 'redis' || engine == 'mongo';
+}
+
 class _Project {
   _Project(this.root)
     : files = workspaceFiles(root, '.'),
@@ -187,6 +236,9 @@ class _Project {
   List<WorkspaceFile> databases = [];
   final connections = <WorkspaceDatabase>[];
   bool inspectingDatabase = false;
+  int databaseRequest = 0;
+  _DatabaseView? databaseView;
+  _ConnectionForm? connectionForm;
   String rightPanel = 'git';
   WorkspaceGit git = (branch: 'Git loading', changes: [], available: false);
   int fileIndex = 0;
@@ -345,7 +397,26 @@ class _TerminalWorkspace {
       else
         '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}',
     for (final file in _project.databases) file.path,
+    if (_project.databaseView case final view?)
+      for (final object in view.schema.objects)
+        '${object.kind}  ${workspaceDatabaseObjectName(object)}',
   ];
+
+  int get _databaseObjectStart =>
+      _databaseActions.length +
+      _project.connections.length +
+      _project.databases.length;
+
+  List<_Panel> get _focusOrder => [
+    for (final panel in _Panel.values)
+      if (panel != _Panel.query ||
+          _project.databaseView != null ||
+          _project.connectionForm != null)
+        panel,
+  ];
+
+  _TextInput? get _databaseInput =>
+      _project.connectionForm?.input ?? _project.databaseView?.input;
 
   Future<void> run() async {
     final echo = stdin.echoMode;
@@ -490,7 +561,12 @@ class _TerminalWorkspace {
               ? _project.cardEditor?.input
               : _panel == _Panel.composer
               ? _project.composer
+              : _panel == _Panel.query
+              ? _databaseInput
               : null;
+          if (_panel == _Panel.query) {
+            _project.connectionForm?.portCursor = null;
+          }
           input?.insert(key == '\n' ? ' ' : key);
         }
       } else {
@@ -534,15 +610,32 @@ class _TerminalWorkspace {
         _exit();
         return;
       case '\t':
+        if ((_panel, _project.connectionForm) case (
+          _Panel.query,
+          final form?,
+        ) when form.engine == 'sqlite') {
+          form.input.complete(_fileChoices);
+          return;
+        }
+        if ((_panel, _project.connectionForm, _project.databaseView) case (
+          _Panel.query,
+          null,
+          final view?,
+        ) when workspaceDatabaseUsesSql(view.connection)) {
+          unawaited(_completeDatabaseQuery(view));
+          return;
+        }
         if (_panel == _Panel.composer &&
             _project.composer.text.startsWith('/')) {
           _project.composer.complete(_commandChoices);
           return;
         }
-        _focus(_Panel.values[(_panel.index + 1) % _Panel.values.length]);
+        final panels = _focusOrder;
+        _focus(panels[(panels.indexOf(_panel) + 1) % panels.length]);
         return;
       case '\x1b[Z':
-        _focus(_Panel.values[(_panel.index - 1) % _Panel.values.length]);
+        final panels = _focusOrder;
+        _focus(panels[(panels.indexOf(_panel) - 1) % panels.length]);
         return;
       case '\x10':
         _openPalette();
@@ -568,6 +661,13 @@ class _TerminalWorkspace {
         }
         return;
       case '\x1b':
+        if (_panel == _Panel.query) {
+          _project
+            ..databaseRequest += 1
+            ..connectionForm = null
+            ..databaseView = null
+            ..databaseIndex = 0;
+        }
         _clearPreview();
         _focus(_Panel.composer);
         return;
@@ -577,11 +677,46 @@ class _TerminalWorkspace {
         return;
       case '\x1b[5~':
       case '\x1b[6~':
-        _move(key == '\x1b[5~' ? -10 : 10);
+        final direction = key == '\x1b[5~' ? -1 : 1;
+        final view = _project.databaseView;
+        if (_panel == _Panel.query &&
+            view != null &&
+            _project.connectionForm == null) {
+          unawaited(_pageDatabaseResults(view, direction));
+        } else if (_panel == _Panel.database &&
+            view != null &&
+            view.schemaExpanded &&
+            view.object != null &&
+            _project.databaseIndex ==
+                _databaseObjectStart +
+                    view.schema.objects.indexOf(view.object!)) {
+          final count = view.columns[view.object]?.length ?? 0;
+          view.schemaOffset = (view.schemaOffset + direction).clamp(
+            0,
+            max(0, count - 1),
+          );
+        } else {
+          _move(direction * 10);
+        }
+        return;
+      case '\x1b[1;5D':
+      case '\x1b[1;5C':
+        if (_panel == _Panel.query && _project.connectionForm == null) {
+          if (_project.databaseView case final view?) {
+            final count = view.result?.columns.length ?? 0;
+            view.firstColumn =
+                (view.firstColumn + (key == '\x1b[1;5D' ? -1 : 1)).clamp(
+                  0,
+                  max(0, count - 1),
+                );
+          }
+        }
         return;
       case '\x1b[D':
       case '\x1b[C':
-        if (_panel == _Panel.composer) {
+        if (_panel == _Panel.query) {
+          _databaseInput?.key(key);
+        } else if (_panel == _Panel.composer) {
           _project.composer.key(key);
         } else if (key == '\x1b[D') {
           if (_panel == _Panel.project &&
@@ -598,7 +733,14 @@ class _TerminalWorkspace {
         return;
     }
 
-    if (_panel == _Panel.composer) {
+    if (_panel == _Panel.query) {
+      if ((key, _project.connectionForm) case ('\x0c', final form?)) {
+        unawaited(_findContainerPorts(form));
+      } else {
+        _project.connectionForm?.portCursor = null;
+        _databaseInput?.key(key);
+      }
+    } else if (_panel == _Panel.composer) {
       _project.composer.key(key);
     } else if ((_panel == _Panel.project &&
             _projectSection == _ProjectSection.files) &&
@@ -625,12 +767,17 @@ class _TerminalWorkspace {
   }
 
   void _focus(_Panel panel) {
+    if (panel == _Panel.query && _databaseInput == null) {
+      _focus(_Panel.composer);
+      return;
+    }
     _panel = panel;
     _paletteOpen = false;
     _helpOpen = false;
     if (panel == _Panel.composer ||
         panel == _Panel.agents ||
-        panel == _Panel.board) {
+        panel == _Panel.board ||
+        panel == _Panel.query) {
       _centerPanel = panel;
     }
     if ((panel == _Panel.git || panel == _Panel.database) &&
@@ -690,6 +837,16 @@ class _TerminalWorkspace {
         if (tasks.isNotEmpty) {
           _project.taskCursor = tasks[move(max(0, selected), tasks.length)].id;
         }
+      case _Panel.query:
+        if (_project.connectionForm case final form?) {
+          final count = form.ports?.length ?? 0;
+          if (count > 0) {
+            final next = ((form.portCursor ?? -1) + delta).clamp(-1, count - 1);
+            form.portCursor = next < 0 ? null : next;
+          }
+        } else if (_project.databaseView case final view?) {
+          view.offset = move(view.offset, view.result?.rows.length ?? 0);
+        }
       case _Panel.composer:
         final project = _project;
         if (project.previewTitle != null) {
@@ -719,6 +876,8 @@ class _TerminalWorkspace {
             project.files[project.fileIndex.clamp(0, project.files.length - 1)];
         if (file.directory) {
           _browse(file.path);
+        } else if (isWorkspaceSqliteFile(file.path)) {
+          await _openWorkspaceSqlite(project, file.path);
         } else {
           _showFile(project, file.path);
         }
@@ -736,23 +895,54 @@ class _TerminalWorkspace {
           _databaseEntries.length - 1,
         );
         if (index < _databaseActions.length) {
-          final engine = _databaseActions[index];
-          _notice = engine == 'sqlite'
-              ? 'Enter the path to an existing SQLite file.'
-              : 'Enter the name of the variable that holds the ${workspaceDatabaseEngines[engine]} URI.';
-          _prepare('/connect $engine ');
+          project.connectionForm = _ConnectionForm(_databaseActions[index]);
+          _focus(_Panel.query);
         } else if (index <
             _databaseActions.length + project.connections.length) {
           await _inspectDatabase(
             project,
             project.connections[index - _databaseActions.length],
           );
-        } else {
+        } else if (index < _databaseObjectStart) {
           final entry =
               project.databases[index -
                   _databaseActions.length -
                   project.connections.length];
-          _show(entry.path, workspaceDatabasePreview(project.root, entry.path));
+          await _openWorkspaceSqlite(project, entry.path);
+        } else if (project.databaseView case final view?) {
+          if (view.running) return;
+          final object = view.schema.objects[index - _databaseObjectStart];
+          if (object == view.object &&
+              workspaceDatabaseUsesSql(view.connection)) {
+            view.schemaExpanded = !view.schemaExpanded;
+            if (view.schemaExpanded) await _loadDatabaseColumns(view, object);
+            return;
+          }
+          view
+            ..object = object
+            ..schemaExpanded = workspaceDatabaseUsesSql(view.connection)
+            ..schemaOffset = 0
+            ..schemaError = null
+            ..input = _TextInput(
+              workspaceDatabaseObjectQuery(view.connection, object),
+            )
+            ..result = null;
+          project.connectionForm = null;
+          _focus(_Panel.query);
+          await Future.wait([
+            _runDatabaseQuery(view),
+            if (view.schemaExpanded) _loadDatabaseColumns(view, object),
+          ]);
+        }
+      case _Panel.query:
+        if (project.connectionForm case final form?) {
+          if (form.portCursor case final index?) {
+            await _chooseContainerPort(form, form.ports![index]);
+          } else {
+            await _submitConnectionForm(form);
+          }
+        } else if (project.databaseView case final view?) {
+          await _runDatabaseQuery(view);
         }
       case _Panel.agents:
         _chooseAgent(project.agentCursor);
@@ -937,7 +1127,50 @@ class _TerminalWorkspace {
     }
   }
 
-  Future<void> _connectDatabase(String value) async {
+  Future<void> _openWorkspaceSqlite(_Project project, String relative) async {
+    final filename = workspaceDatabasePath(project.root, relative);
+    if (filename == null) {
+      _notice = 'Database is unavailable for preview.';
+      return;
+    }
+    final index = project.databases.indexWhere((file) => file.path == relative);
+    if (index >= 0) {
+      project.databaseIndex =
+          _databaseActions.length + project.connections.length + index;
+    }
+    await _inspectDatabase(project, (engine: 'sqlite', source: filename));
+  }
+
+  Future<void> _chooseContainerPort(
+    _ConnectionForm form,
+    WorkspaceDatabasePort endpoint,
+  ) async {
+    if (_project.inspectingDatabase) return;
+    form
+      ..endpoint = endpoint
+      ..portCursor = null;
+    if (form.canConnectWithoutUri || form.input.text.trim().isNotEmpty) {
+      await _submitConnectionForm(form);
+    }
+  }
+
+  Future<void> _submitConnectionForm(_ConnectionForm form) async {
+    final value = form.input.text.trim();
+    final endpoint = form.endpoint;
+    if (value.isEmpty && endpoint != null && form.canConnectWithoutUri) {
+      await _inspectDatabase(_project, (
+        engine: form.engine,
+        source: '',
+      ), endpoint: endpoint);
+    } else if (value.isNotEmpty) {
+      await _connectDatabase('${form.engine} $value', endpoint: endpoint);
+    }
+  }
+
+  Future<void> _connectDatabase(
+    String value, {
+    WorkspaceDatabasePort? endpoint,
+  }) async {
     final parts = value.indexOf(' ');
     if (parts < 0 || value.substring(parts + 1).trim().isEmpty) {
       _notice =
@@ -958,41 +1191,215 @@ class _TerminalWorkspace {
           'Choose SQLite with a path, or a network engine with an environment variable name.';
       return;
     }
-    await _inspectDatabase(project, connection, save: true);
+    await _inspectDatabase(
+      project,
+      connection,
+      save: endpoint == null,
+      endpoint: endpoint,
+    );
   }
 
   Future<void> _inspectDatabase(
     _Project project,
     WorkspaceDatabase connection, {
     bool save = false,
+    WorkspaceDatabasePort? endpoint,
   }) async {
     if (project.inspectingDatabase) {
       _notice = 'Database inspection already running';
       return;
     }
     project.inspectingDatabase = true;
+    final request = ++project.databaseRequest;
     _notice = 'Inspecting database schema…';
     _draw();
     try {
-      final preview = await inspectWorkspaceDatabase(connection);
-      if (_closed.isCompleted) return;
-      if (identical(project, _project)) {
-        _notice = 'Database schema loaded';
-        _show(
-          connection.engine == 'sqlite'
-              ? path.basename(connection.source)
-              : '${workspaceDatabaseEngines[connection.engine]} · ${connection.source}',
-          preview,
-        );
-      }
+      final schema = await inspectWorkspaceDatabase(
+        connection,
+        endpoint: endpoint,
+      );
+      if (_closed.isCompleted || request != project.databaseRequest) return;
+      project
+        ..databaseView = _DatabaseView(connection, schema, endpoint)
+        ..connectionForm = null;
       if (save && !project.connections.contains(connection)) {
         project.connections.add(connection);
         _saveConnections(project);
       }
+      final saved = project.connections.indexOf(connection);
+      if (identical(project, _project) &&
+          endpoint != null &&
+          schema.objects.isNotEmpty) {
+        project.databaseIndex = _databaseObjectStart;
+      } else if (saved >= 0) {
+        project.databaseIndex = _databaseActions.length + saved;
+      }
+      if (identical(project, _project)) {
+        _notice = 'Database schema loaded';
+        if (_rightPanel != _Panel.database) _focus(_Panel.database);
+        _focus(_Panel.query);
+      }
     } on FormatException catch (error) {
-      if (identical(project, _project)) _notice = error.message;
+      if (identical(project, _project) && request == project.databaseRequest) {
+        _notice = error.message;
+      }
     } finally {
       project.inspectingDatabase = false;
+      _draw();
+    }
+  }
+
+  Future<void> _loadDatabaseColumns(
+    _DatabaseView view,
+    WorkspaceDatabaseObject object,
+  ) async {
+    if (view.columns.containsKey(object)) return;
+    try {
+      view.columns[object] = await describeWorkspaceDatabaseObject(
+        view.connection,
+        object,
+        endpoint: view.endpoint,
+      );
+    } on FormatException catch (error) {
+      if (view.object == object) view.schemaError = error.message;
+    } finally {
+      _draw();
+    }
+  }
+
+  Future<void> _completeDatabaseQuery(_DatabaseView view) async {
+    final input = view.input;
+    final original = input.text;
+    final cursor = input.cursor;
+    final object =
+        workspaceDatabaseQueryObject(view.schema, original) ?? view.object;
+    if (object != null && !view.columns.containsKey(object)) {
+      await _loadDatabaseColumns(view, object);
+    }
+    if (!identical(input, view.input) ||
+        original != input.text ||
+        cursor != input.cursor ||
+        _panel != _Panel.query ||
+        _project.databaseView != view) {
+      return;
+    }
+    final (:start, :choices) = _databaseQueryChoices(view);
+    input.complete((_) => choices, start: start);
+    _draw();
+  }
+
+  ({int start, List<String> choices}) _databaseQueryChoices(
+    _DatabaseView view,
+  ) {
+    final input = view.input;
+    final before = String.fromCharCodes(input.text.runes.take(input.cursor));
+    final token = RegExp(r'[\w."\x60]+$').firstMatch(before);
+    final leading = before.substring(0, token?.start ?? before.length);
+    final prefix = token?[0]?.toLowerCase() ?? '';
+    final context = leading.trimRight().toUpperCase();
+    String name(String value) =>
+        workspaceDatabaseCompletionName(view.connection, value);
+    final object =
+        workspaceDatabaseQueryObject(view.schema, input.text) ?? view.object;
+    final options = <String>{
+      if (context.endsWith(' FROM'))
+        for (final relation in view.schema.objects) ...[
+          if (relation.schema case final schema?)
+            '${name(schema)}.${name(relation.name)}',
+          if (view.schema.objects
+                  .where((item) => item.name == relation.name)
+                  .length ==
+              1)
+            name(relation.name),
+        ]
+      else if (context.endsWith('ORDER'))
+        'BY'
+      else if (context.isEmpty)
+        'SELECT'
+      else ...[
+        if (!context.contains(' FROM ') ||
+            context.contains(' WHERE ') ||
+            context.endsWith(' WHERE') ||
+            context.contains(' ORDER BY ') ||
+            context.endsWith(' ORDER BY'))
+          ...?view.columns[object]?.map((column) => name(column.name)),
+        if (context != 'SELECT' && !context.contains(' FROM ')) 'FROM',
+        if (context.contains(' FROM ') &&
+            !context.contains(' WHERE ') &&
+            !context.contains(' ORDER BY ')) ...[
+          'WHERE',
+          'ORDER BY',
+        ],
+        if (context.contains(' WHERE ') && !context.contains(' ORDER BY '))
+          'ORDER BY',
+      ],
+    };
+    return (
+      start: leading.runes.length,
+      choices: options
+          .where(
+            (option) =>
+                option.toLowerCase().startsWith(prefix) ||
+                option
+                    .toLowerCase()
+                    .replaceAll(RegExp(r'["\x60]'), '')
+                    .startsWith(prefix),
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> _pageDatabaseResults(_DatabaseView view, int direction) async {
+    if (view.running || view.submittedQuery != view.input.text) return;
+    final next = view.page + direction;
+    if (next < 0 || (direction > 0 && !(view.result?.hasMore ?? false))) return;
+    await _runDatabaseQuery(view, page: next);
+  }
+
+  Future<void> _runDatabaseQuery(_DatabaseView view, {int page = 0}) async {
+    final query = view.input.text;
+    if (view.running || query.trim().isEmpty) return;
+    view
+      ..running = true
+      ..error = null
+      ..result = null
+      ..offset = 0
+      ..firstColumn = 0;
+    _draw();
+    try {
+      view.result = await queryWorkspaceDatabase(
+        view.connection,
+        view.schema,
+        view.object,
+        query,
+        endpoint: view.endpoint,
+        offset: page * workspaceDatabaseRowLimit,
+      );
+      view
+        ..page = page
+        ..submittedQuery = query;
+    } on FormatException catch (error) {
+      view.error = error.message;
+    } finally {
+      view.running = false;
+      _draw();
+    }
+  }
+
+  Future<void> _findContainerPorts(_ConnectionForm form) async {
+    if (form.finding || form.engine == 'sqlite') return;
+    form
+      ..finding = true
+      ..ports = null
+      ..portError = null
+      ..portCursor = null;
+    _draw();
+    try {
+      form.ports = await workspaceDatabaseContainerPorts(form.engine);
+    } on FormatException catch (error) {
+      form.portError = error.message;
+    } finally {
+      form.finding = false;
       _draw();
     }
   }

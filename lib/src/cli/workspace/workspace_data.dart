@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:harpy/src/cli/workspace/workspace_database.dart';
 import 'package:path/path.dart' as path;
 
 /// Single entry in the file browser.
@@ -95,11 +94,13 @@ List<WorkspaceFile> _scanWorkspaceFiles(
 /// Discovers local SQLite files without reading records.
 List<WorkspaceFile> workspaceDatabases(String root) => _scanWorkspaceFiles(
       root,
-      (entry) =>
-          !entry.directory &&
-          ['.sqlite', '.sqlite3', '.db']
-              .contains(path.extension(entry.path).toLowerCase()),
+      (entry) => !entry.directory && isWorkspaceSqliteFile(entry.path),
     );
+
+/// Whether the workspace treats this filename as a SQLite database.
+bool isWorkspaceSqliteFile(String filename) =>
+    const {'.sqlite', '.sqlite3', '.db'}
+        .contains(path.extension(filename).toLowerCase());
 
 bool _restricted(String name) {
   final lower = name.toLowerCase();
@@ -168,16 +169,9 @@ String workspaceFilePreview(String root, String relative,
   }
 }
 
-/// Reads local SQLite table and view names in read-only mode.
-String workspaceDatabasePreview(String root, String relative) {
-  final candidate = _safeFile(root, relative);
-  if (candidate == null) return 'Database is unavailable for preview.';
-  try {
-    return inspectSqlite(candidate);
-  } on FormatException catch (error) {
-    return error.message;
-  }
-}
+/// Resolves a discovered database without following links outside the workspace.
+String? workspaceDatabasePath(String root, String relative) =>
+    _safeFile(root, relative);
 
 /// Returns a repository status snapshot without refreshing remote refs.
 Future<WorkspaceGit> workspaceGit(String root) async {
