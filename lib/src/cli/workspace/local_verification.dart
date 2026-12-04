@@ -32,6 +32,7 @@ class LocalVerification {
   /// Runs the analyzer and test suite and returns their actual exit codes.
   Future<List<LocalCheck>> run({
     void Function(String command)? onStart,
+    void Function(LocalCheck result)? onResult,
   }) async {
     final executable = Platform.resolvedExecutable;
     final dart = path.basenameWithoutExtension(executable) == 'dart'
@@ -42,7 +43,9 @@ class LocalVerification {
       if (_cancelled) break;
       final command = 'dart ${arguments.join(' ')}';
       onStart?.call(command);
-      checks.add(await _runCheck(dart, arguments, command));
+      final result = await _runCheck(dart, arguments, command);
+      checks.add(result);
+      onResult?.call(result);
     }
     return checks;
   }

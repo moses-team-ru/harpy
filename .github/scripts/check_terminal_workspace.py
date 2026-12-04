@@ -20,10 +20,14 @@ import time
 root = Path(__file__).resolve().parents[2]
 version = re.search(r"^version:\s*(\S+)", (root / "pubspec.yaml").read_text(), re.MULTILINE)[1]
 dart = 'dart'
-command = [dart, f'--packages={root / ".dart_tool/package_config.json"}', str(root / 'bin/harpy.dart')]
 ansi = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
 
 with tempfile.TemporaryDirectory(prefix='harpy-tui-') as temp:
+    # Use a bundle to load SQLite and give Harpy direct ownership of the PTY.
+    build = Path(temp) / 'cli'
+    subprocess.run([dart, 'build', 'cli', '--output', str(build)], cwd=root,
+                   check=True, timeout=120)
+    cli = [str(build / 'bundle' / 'bin' / 'harpy')]
     project = Path(temp) / 'helpdesk'
     project.mkdir()
     other = Path(temp) / 'second-project'
@@ -235,7 +239,7 @@ else:
     env.pop('NO_COLOR', None)
 
     def launch():
-        return subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
+        return subprocess.Popen(cli, stdin=slave, stdout=slave, stderr=slave,
                                 cwd=project, env=env)
 
     proc = launch()
@@ -481,18 +485,39 @@ else:
             send(b'\x1b', '[Task]', 'Draft a task')
         send(f'/project {other}\r'.encode(), 'second-project', 'other.txt')
         send(b'Second workspace draft\r', 'LOCAL TASK DRAFT', 'Second workspace draft')
+        click(2, 'Checks', '[Checks]', 'CHECKS · second-project',
+              '[Run local checks]', 'dart analyze', '──▶', 'dart test', '○ Ready')
         offset = len(transcript)
-        click(None, 'Checks: not run', 'Checks: failed', 'PREVIEW · Local checks failed')
+        click(None, '[Run local checks]', 'Checks: failed', '✕ Failed', '[Open log]')
         assert b'Checks: analyzing' in transcript[offset:]
         assert b'Checks: testing' in transcript[offset:]
-        click(None, '[Close preview]', 'LOCAL TASK DRAFT', 'Second workspace draft')
-        send(b'/project\r\x1b[A\r', 'helpdesk', 'tracked.txt')
+        assert not any('Exit ' in line for line in frame_rows)
+        if 'NO_COLOR' not in env:
+            assert re.search(rb'\x1b\[38;2;251;150;155m[^\x1b\r\n]*' + '✕ Failed'.encode(),
+                             transcript[offset:])
+        click(None, 'dart test', 'LOG · dart test', '✕ Failed', 'Exit ', '[Back to pipeline]')
+        send(b'\x1b', 'CHECKS · second-project', 'dart analyze', '──▶', 'dart test')
+        assert not any('LOG ·' in line for line in frame_rows)
+        send(b'\x1b', 'LOCAL TASK DRAFT', 'Second workspace draft')
+        send(b'/checks\r', '[Checks]', 'Checks: failed', '✕ Failed')
+        send(b'\x1b', 'LOCAL TASK DRAFT', 'Second workspace draft')
+        send(b'/project\r\x1b[A\r', 'helpdesk', 'tracked.txt', 'Checks: not run')
         size(24, 100)
         proc.send_signal(signal.SIGWINCH)
         until('helpdesk', 'Draft a task', '1 local DB')
         size(20, 64)
         proc.send_signal(signal.SIGWINCH)
         until('[Task]', 'Draft a task', 'Local · Draft mode', '[^G Keys]')
+        click(None, 'Checks: not run', '[Checks]', 'CHECKS · helpdesk', '[Run local checks]')
+        size(20, 38)
+        proc.send_signal(signal.SIGWINCH)
+        until('[Checks]', 'dart analyze', '↓', 'dart test', '○ Ready')
+        assert next(i for i, line in enumerate(frame_rows) if 'dart analyze' in line) < next(
+            i for i, line in enumerate(frame_rows) if 'dart test' in line)
+        size(20, 64)
+        proc.send_signal(signal.SIGWINCH)
+        until('[Checks]', 'dart analyze', '──▶', 'dart test')
+        send(b'\x1b', '[Task]', 'Draft a task')
         click(1, '[^G Keys]', 'KEYBOARD SHORTCUTS', '^P Commands')
         click(None, '^P Commands', 'COMMAND PALETTE', 'Search commands')
         send(b'git\r', '[Git]', 'tracked.txt')
@@ -636,7 +661,6 @@ else:
     ]
     assert hello['result']['protocolVersion'] == '2025-11-25'
     assert {tool['name'] for tool in tools['result']['tools']} == {'harpy_project', 'harpy_workflow', 'harpy_skill'}
-    cli = [dart, f'--packages={root / ".dart_tool/package_config.json"}', str(root / 'bin/harpy.dart')]
     checks_cli = subprocess.run(
         [*cli, 'skill', 'checks'], cwd=project, check=True, capture_output=True, text=True, timeout=20,
     )

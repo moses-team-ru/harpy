@@ -27,13 +27,15 @@ Future<void> runTerminalWorkspace({
   await _TerminalWorkspace(await workspaceRoot(root), version).run();
 }
 
-enum _Panel { project, composer, agents, board, git, database, query }
+enum _Panel { project, composer, agents, board, checks, git, database, query }
 
 enum _ProjectSection { workspaces, files }
 
 enum _ChatRole { user, agent, system }
 
 enum _TurnResult { finished, failed, cancelled }
+
+enum _CheckState { ready, queued, running, passed, failed, cancelled, skipped }
 
 typedef _ChatMessage = ({_ChatRole role, String text});
 
@@ -266,6 +268,32 @@ class _Project {
   LocalVerification? verification;
   String? runningCheck;
   List<LocalCheck>? checks;
+  int checkIndex = 0;
+  bool checksLogOpen = false;
+  int checksOffset = 0;
+  bool checksCancelled = false;
+  String? cancelledCheck;
+
+  LocalCheck? checkResult(int index) {
+    final results = checks;
+    return results != null && index < results.length ? results[index] : null;
+  }
+
+  _CheckState checkState(int index) {
+    final command = 'dart ${localCheckArguments[index].join(' ')}';
+    if (command == runningCheck && verification != null) {
+      return command == cancelledCheck
+          ? _CheckState.cancelled
+          : _CheckState.running;
+    }
+    if (checkResult(index) case final result?) {
+      if (command == cancelledCheck) return _CheckState.cancelled;
+      return result.exitCode == 0 ? _CheckState.passed : _CheckState.failed;
+    }
+    if (checksCancelled) return _CheckState.skipped;
+    return verification == null ? _CheckState.ready : _CheckState.queued;
+  }
+
   _TextInput composer = _TextInput();
   _CardEditor? cardEditor;
   String draft = '';
@@ -700,6 +728,10 @@ class _TerminalWorkspace {
         }
         return;
       case '\x1b':
+        if (_panel == _Panel.checks && _project.checksLogOpen) {
+          _project.checksLogOpen = false;
+          return;
+        }
         if (_panel == _Panel.query) {
           _project
             ..databaseRequest += 1
@@ -753,7 +785,9 @@ class _TerminalWorkspace {
         return;
       case '\x1b[D':
       case '\x1b[C':
-        if (_panel == _Panel.query) {
+        if (_panel == _Panel.checks) {
+          if (!_project.checksLogOpen) _move(key == '\x1b[D' ? -1 : 1);
+        } else if (_panel == _Panel.query) {
           _databaseInput?.key(key);
         } else if (_panel == _Panel.composer) {
           _project.composer.key(key);
@@ -785,6 +819,11 @@ class _TerminalWorkspace {
             _projectSection == _ProjectSection.files) &&
         key == 'a') {
       _attachFile();
+    } else if (_panel == _Panel.checks) {
+      final running = _project.verification != null;
+      if ((key == 'r' && !running) || (key == 's' && running)) {
+        _activateChecks();
+      }
     } else if (_panel == _Panel.board) {
       switch (key) {
         case 'n':
@@ -816,6 +855,7 @@ class _TerminalWorkspace {
     if (panel == _Panel.composer ||
         panel == _Panel.agents ||
         panel == _Panel.board ||
+        panel == _Panel.checks ||
         panel == _Panel.query) {
       _centerPanel = panel;
     }
@@ -885,6 +925,15 @@ class _TerminalWorkspace {
           }
         } else if (_project.databaseView case final view?) {
           view.offset = move(view.offset, view.result?.rows.length ?? 0);
+        }
+      case _Panel.checks:
+        if (_project.checksLogOpen) {
+          _project.checksOffset = max(0, _project.checksOffset + delta);
+        } else {
+          _project.checkIndex = move(
+            _project.checkIndex,
+            localCheckArguments.length,
+          );
         }
       case _Panel.composer:
         final project = _project;
@@ -991,6 +1040,8 @@ class _TerminalWorkspace {
         _chooseAgent(project.agentCursor);
       case _Panel.board:
         _editCard(_selectedTask);
+      case _Panel.checks:
+        if (!project.checksLogOpen) _openCheckLog(project.checkIndex);
       case _Panel.composer:
         final input = project.composer.text.trim();
         if (input.isEmpty) return;
@@ -1155,14 +1206,11 @@ class _TerminalWorkspace {
           _notice = 'New agent session';
         }
       case _SlashCommand.verify:
+        _focus(_Panel.checks);
         await _verify(_project);
       case _SlashCommand.checks:
-        final checks = _project.checks;
-        if (checks == null) {
-          _notice = 'Run /verify to collect local check results';
-        } else {
-          _show('Local checks', formatLocalChecks(checks));
-        }
+        _project.checksLogOpen = false;
+        _focus(_Panel.checks);
       case _SlashCommand.runs:
         _showRunEvidence(value);
       case _SlashCommand.refresh:
@@ -1990,15 +2038,44 @@ class _TerminalWorkspace {
     _notice = 'Stopping agent turn';
   }
 
+  void _openCheckLog(int index) {
+    _focus(_Panel.checks);
+    _project.checkIndex = index;
+    _project.checksLogOpen = _project.checkResult(index) != null;
+    _project.checksOffset = 0;
+  }
+
+  void _activateChecks() {
+    final project = _project;
+    if (project.verification case final verification?) {
+      if (project.checksCancelled) return;
+      project
+        ..checksCancelled = true
+        ..cancelledCheck = project.runningCheck;
+      verification.cancel();
+      _notice = 'Stopping local checks';
+    } else {
+      unawaited(_verify(project));
+    }
+  }
+
   Future<void> _verify(_Project project) async {
     if (project.verification != null) {
       _notice = 'Local checks are already running';
       return;
     }
     final verification = LocalVerification(project.root);
-    project.verification = verification;
+    final results = <LocalCheck>[];
+    project
+      ..verification = verification
+      ..checks = results
+      ..checkIndex = 0
+      ..checksLogOpen = false
+      ..checksOffset = 0
+      ..checksCancelled = false
+      ..cancelledCheck = null;
     try {
-      final checks = await verification.run(
+      await verification.run(
         onStart: (command) {
           project.runningCheck = command;
           if (identical(project, _project)) {
@@ -2006,12 +2083,14 @@ class _TerminalWorkspace {
             _draw();
           }
         },
+        onResult: results.add,
       );
-      project.checks = checks;
+      if (!project.checksLogOpen && !project.checksCancelled) {
+        final failed = results.indexWhere((result) => result.exitCode != 0);
+        if (failed >= 0) project.checkIndex = failed;
+      }
       if (!_closed.isCompleted && identical(project, _project)) {
-        final status = localChecksPassed(checks) ? 'passed' : 'failed';
-        _notice = 'Local checks $status';
-        _show(_notice, formatLocalChecks(checks));
+        _notice = 'Local checks ${_checksOutcome(project)}';
       }
     } finally {
       project
@@ -2019,6 +2098,13 @@ class _TerminalWorkspace {
         ..runningCheck = null;
       _draw();
     }
+  }
+
+  String _checksOutcome(_Project project) {
+    if (project.checksCancelled) return 'cancelled';
+    final checks = project.checks;
+    if (checks == null) return 'not run';
+    return localChecksPassed(checks) ? 'passed' : 'failed';
   }
 
   void _chooseAgent(int index) {
@@ -2077,7 +2163,7 @@ class _TerminalWorkspace {
       (_SlashCommand.taskSpec, '<path>', 'Link a Markdown spec'),
       (_SlashCommand.taskRun, '', 'Run the selected task'),
       (_SlashCommand.verify, '', 'Run local checks'),
-      (_SlashCommand.checks, '', 'View the last check results'),
+      (_SlashCommand.checks, '', 'Open Checks'),
       (_SlashCommand.runs, '', 'List verified runs'),
       (_SlashCommand.runs, '<id>', 'Inspect run evidence'),
     ],

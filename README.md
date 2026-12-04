@@ -904,9 +904,11 @@ open workspace.
   Use `[` and `]` to move the card after reviewing the outcome.
 - **Terminal colors** distinguish file types, Git statuses, board columns,
   and feedback. Set `NO_COLOR=1` to use text markers and labels alone.
-- **`/verify`** runs Dart analysis and tests in the open workspace.
-  Use `/checks` to reopen the results. Use `/runs [id]` to inspect recorded
-  harness outcomes and evidence or `harpy runs list` from the shell.
+- **Checks** shows Dart analysis and tests as a pipeline for the selected
+  project. Use `/verify` to run the pipeline or `/checks` to open it.
+  Select a completed step and press Enter to open its log. Use `/runs [id]`
+  to inspect recorded harness outcomes and evidence or `harpy runs list` from
+  the shell.
 
 See [Framework runtime](doc/framework-runtime.md) for typed contracts, browser
 forms, jobs, OAuth-protected MCP, and the verified run workflow.

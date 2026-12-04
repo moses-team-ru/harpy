@@ -138,11 +138,49 @@ String _feedbackTone(String text, {String fallback = _muted}) {
   return fallback;
 }
 
+(String, String, String) _checkStyle(_CheckState state) => switch (state) {
+  _CheckState.ready => ('○', 'Ready', _muted),
+  _CheckState.queued => ('○', 'Queued', _muted),
+  _CheckState.running => ('●', 'Running', _blue),
+  _CheckState.passed => ('✓', 'Passed', _added),
+  _CheckState.failed => ('✕', 'Failed', _removed),
+  _CheckState.cancelled => ('■', 'Cancelled', _warning),
+  _CheckState.skipped => ('–', 'Skipped', _muted),
+};
+
+final _checkLogEscape = RegExp(r'\x1b\[[0-?]*[ -/]*[@-~]');
+final _checkLogError = RegExp(
+  r'^error\b|^unhandled exception|^could not|^no pubspec|\[E\]|some tests failed',
+  caseSensitive: false,
+);
+final _checkLogWarning = RegExp(
+  r'^warn(?:ing)?\b|^info\s*-|^earlier output truncated',
+  caseSensitive: false,
+);
+final _checkLogSuccess = RegExp(
+  'No issues found|All tests passed',
+  caseSensitive: false,
+);
+
+Iterable<_Line> _checkLogRows(String raw, int width) {
+  final line = raw.replaceAll(_checkLogEscape, '');
+  final message = line.trimLeft();
+  final tone = _checkLogError.hasMatch(message)
+      ? _removed
+      : _checkLogWarning.hasMatch(message)
+      ? _warning
+      : _checkLogSuccess.hasMatch(message)
+      ? _added
+      : '';
+  return _wrap(line, max(1, width - 2)).map((line) => _line('  $line', tone));
+}
+
 String _panelName(_Panel panel) => switch (panel) {
   _Panel.project => 'Project',
   _Panel.composer => 'Task',
   _Panel.agents => 'Agents',
   _Panel.board => 'Board',
+  _Panel.checks => 'Checks',
   _Panel.git => 'Git',
   _Panel.database => 'Database',
   _Panel.query => 'Query',
@@ -343,6 +381,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               _Panel.composer ||
               _Panel.agents ||
               _Panel.board ||
+              _Panel.checks ||
               _Panel.query => _primary(width, body, 1),
               _Panel.git || _Panel.database => _inspector(_panel, width, body),
             };
@@ -395,7 +434,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
   String _navigation(int width, {required bool wide}) {
     final groups = {
       'Workspace': [_Panel.project],
-      'Work': [_Panel.composer, _Panel.agents, _Panel.board],
+      'Work': [_Panel.composer, _Panel.agents, _Panel.board, _Panel.checks],
       'Inspect': [
         _Panel.git,
         _Panel.database,
@@ -485,21 +524,18 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         _accent,
       ),
     };
-    final (checks, checkTone) = switch ((
-      project.verification,
-      project.checks,
-    )) {
-      (_?, _) => (
-        (project.runningCheck?.startsWith('dart test') ?? false)
-            ? 'Checks: testing'
-            : 'Checks: analyzing',
-        _warning,
-      ),
-      (null, final checks?) =>
-        localChecksPassed(checks)
-            ? ('Checks: passed', _added)
-            : ('Checks: failed', _removed),
-      _ => ('Checks: not run', _muted),
+    final checks = project.verification == null
+        ? _checksOutcome(project)
+        : project.checksCancelled
+        ? 'stopping'
+        : (project.runningCheck?.startsWith('dart test') ?? false)
+        ? 'testing'
+        : 'analyzing';
+    final checkTone = switch (checks) {
+      'passed' => _added,
+      'failed' => _removed,
+      'not run' => _muted,
+      _ => _warning,
     };
     final git = project.git;
     final gitLabel = git.available
@@ -520,13 +556,9 @@ extension _WorkspaceScreen on _TerminalWorkspace {
 
     add('${agent?.name ?? 'Local'} · $activity', '$tone$_bold');
     add(
-      project.verification == null ? '[$checks]' : checks,
-      project.verification == null ? '$_button$checkTone' : checkTone,
-      action: project.verification != null
-          ? null
-          : project.checks == null
-          ? () => unawaited(_verify(project))
-          : () => unawaited(_command('/checks')),
+      '[Checks: $checks]',
+      '$_button$checkTone',
+      action: () => _focus(_Panel.checks),
     );
     if (project.inspectingDatabase) add('DB: inspecting', _warning);
     if (project.developmentSession != null && !project.agentRunning) {
@@ -601,6 +633,19 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               'n  New · r  Run card',
               '[ / ]  Move stage',
             ],
+            _Panel.checks when _project.checksLogOpen => [
+              '↑↓  Scroll output',
+              'Esc  Back to pipeline',
+            ],
+            _Panel.checks => [
+              'Arrows  Select step',
+              if (_project.checkResult(_project.checkIndex) != null)
+                'Enter  Open log',
+              if (_project.verification == null)
+                'r  Run checks'
+              else if (!_project.checksCancelled)
+                's  Stop checks',
+            ],
             _Panel.git => ['↑↓  Select change', 'Enter  Open diff'],
             _Panel.database => [
               '↑↓  Select database or object',
@@ -668,9 +713,143 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     return switch (_primaryPanel) {
       _Panel.agents => _agentList(height),
       _Panel.board => _boardView(width, height, left),
+      _Panel.checks => _checksView(width, height, left),
       _Panel.query => _databaseScreen(width, height),
       _ => _center(width, height, left),
     };
+  }
+
+  List<_Line> _checksView(int width, int height, int left) {
+    final project = _project;
+    if (project.checksLogOpen) return _checkLog(width, height, left);
+
+    final running = project.verification != null;
+    final stopping = running && project.checksCancelled;
+    final outcome = _checksOutcome(project);
+    final status = running ? (stopping ? 'Stopping' : 'Running') : outcome;
+    final tone = running
+        ? (stopping ? _warning : _blue)
+        : _feedbackTone(outcome);
+    return [
+      _title('CHECKS · ${project.name}', _Panel.checks),
+      _line('  Local pipeline  ·  $status', '$tone$_bold'),
+      _buttons(width, left, 5, _Panel.checks, [
+        (
+          running ? (stopping ? 'Stopping…' : 'Stop') : 'Run local checks',
+          stopping ? null : _activateChecks,
+        ),
+        if (project.checkResult(project.checkIndex) != null)
+          ('Open log', () => _openCheckLog(project.checkIndex)),
+      ], primary: !running),
+      _line(''),
+      ..._checksGraph(width, height, left),
+    ];
+  }
+
+  List<_Line> _checksGraph(int width, int height, int left) {
+    final project = _project;
+    final count = localCheckArguments.length;
+    final columns = width >= 2 + count * 22 + (count - 1) * 5;
+    final boxed = columns || height >= 4 + count * 4 + count - 1;
+    final cardWidth = min(22, max(1, width - 2));
+    const firstRow = 7;
+    final cards = <List<_Cell>>[];
+    for (final (index, arguments) in localCheckArguments.indexed) {
+      final command = 'dart ${arguments.first}';
+      final (icon, label, tone) = _checkStyle(project.checkState(index));
+      final selected = project.checkIndex == index;
+      final fill = selected ? _selected : _pane;
+      final title = '${selected ? '›' : ' '} $command';
+      final status = '$icon $label';
+      final inner = cardWidth - 2;
+      final card = boxed && inner > 0
+          ? [
+              (text: '┌${'─' * inner}┐', tone: tone, width: cardWidth),
+              (
+                text: '│${_fit(title, inner)}│',
+                tone: '$fill$_bold',
+                width: cardWidth,
+              ),
+              (
+                text: '│${_fit('  $status', inner)}│',
+                tone: '$fill$tone',
+                width: cardWidth,
+              ),
+              (text: '└${'─' * inner}┘', tone: tone, width: cardWidth),
+            ]
+          : [
+              (
+                text: '$title  ·  $status',
+                tone: '$fill$tone',
+                width: max(1, width - 2),
+              ),
+            ];
+      final top = columns ? firstRow : firstRow + index * (card.length + 1);
+      final column = columns ? left + 2 + index * (cardWidth + 5) : left + 2;
+      _hit(
+        column,
+        top,
+        card.first.width,
+        card.length,
+        _Panel.checks,
+        () => _openCheckLog(index),
+      );
+      cards.add(card);
+    }
+
+    const inset = (text: '', tone: '', width: 2);
+    if (columns) {
+      return [
+        for (var row = 0; row < cards.first.length; row++)
+          _columns([
+            inset,
+            for (final (index, card) in cards.indexed) ...[
+              if (index > 0)
+                (text: row == 1 ? ' ──▶ ' : '', tone: _divider, width: 5),
+              card[row],
+            ],
+          ]),
+      ];
+    }
+    return [
+      for (final (index, card) in cards.indexed) ...[
+        if (index > 0) _line('${' ' * (2 + cardWidth ~/ 2)}↓', _divider),
+        for (final row in card) _columns([inset, row]),
+      ],
+    ];
+  }
+
+  List<_Line> _checkLog(int width, int height, int left) {
+    final project = _project;
+    final result = project.checkResult(project.checkIndex)!;
+    final (icon, label, tone) = _checkStyle(
+      project.checkState(project.checkIndex),
+    );
+    final rows = <_Line>[
+      for (final raw in const LineSplitter().convert(result.output))
+        ..._checkLogRows(raw, width),
+    ];
+    final available = max(0, height - 4);
+    project.checksOffset = project.checksOffset.clamp(
+      0,
+      max(0, rows.length - available),
+    );
+    return [
+      _title('LOG · ${result.command}', _Panel.checks),
+      _line('  $icon $label  ·  Exit ${result.exitCode}', '$tone$_bold'),
+      _buttons(width, left, 5, _Panel.checks, [
+        (
+          'Back to pipeline',
+          () {
+            _focus(_Panel.checks);
+            project.checksLogOpen = false;
+          },
+        ),
+      ]),
+      _line(''),
+      if (rows.isEmpty) _line('  No output', _muted),
+      ...rows.skip(project.checksOffset).take(available),
+    ];
   }
 
   List<_Line> _palette(int width, int height) {

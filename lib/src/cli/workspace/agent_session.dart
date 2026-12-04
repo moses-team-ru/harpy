@@ -307,7 +307,19 @@ class DevelopmentSession {
     final script = Platform.script;
     if (script.scheme != 'file') return null;
     final filename = script.toFilePath();
-    if (filename == Platform.resolvedExecutable) return ['mcp'];
+    final executable = Platform.resolvedExecutable;
+    // On Linux the bundled launcher loads a companion AOT library as its script.
+    if (filename == executable ||
+        (Platform.isLinux &&
+            path.basename(filename) ==
+                'libdartaot${path.basename(executable)}.so')) {
+      return ['mcp'];
+    }
+    try {
+      if (FileSystemEntity.identicalSync(filename, executable)) return ['mcp'];
+    } on FileSystemException {
+      // Keep the script invocation when its file identity is unavailable.
+    }
     final packages = Platform.packageConfig;
     return [
       if (packages != null)

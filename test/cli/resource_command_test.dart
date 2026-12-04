@@ -6,8 +6,22 @@ import 'package:test/test.dart';
 
 void main() {
   final repository = Directory.current.absolute.path;
+  late File cli;
   late Directory project;
   late File declaration;
+
+  setUpAll(() async {
+    final build = await Directory.systemTemp.createTemp('harpy-resource-cli-');
+    addTearDown(() => build.delete(recursive: true));
+    cli = File(path.join(build.path, 'harpy.dill'));
+    final compiled = await Process.run(Platform.resolvedExecutable, [
+      'compile',
+      'kernel',
+      '--output=${cli.path}',
+      path.join(repository, 'bin', 'harpy.dart'),
+    ], workingDirectory: repository);
+    expect(compiled.exitCode, 0, reason: '${compiled.stdout}\n${compiled.stderr}');
+  });
 
   setUp(() async {
     project = await Directory.systemTemp.createTemp('harpy-resource-');
@@ -24,8 +38,7 @@ void main() {
     String operation, [
     List<String> options = const [],
   ]) => Process.run(Platform.resolvedExecutable, [
-    '--packages=${path.join(repository, '.dart_tool', 'package_config.json')}',
-    path.join(repository, 'bin', 'harpy.dart'),
+    cli.path,
     'resource',
     operation,
     path.basename(declaration.path),

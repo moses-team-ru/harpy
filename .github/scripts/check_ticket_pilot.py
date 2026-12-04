@@ -118,10 +118,10 @@ def verify_fixture(workspace, patch):
     report = prepare(workspace, patch)
     log = workspace / "fixture.log"
     with log.open("w") as output:
+        # Run within the Harpy package so its build hooks provide SQLite.
         process = subprocess.Popen([
-            "dart", f"--packages={ROOT / '.dart_tool/package_config.json'}",
-            str(workspace / "app.dart"),
-        ], cwd=workspace, stdout=output, stderr=subprocess.STDOUT)
+            "dart", "run", str((workspace / "app.dart").relative_to(ROOT)),
+        ], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline and process.poll() is None:
@@ -134,7 +134,12 @@ def verify_fixture(workspace, patch):
                         "verdict": "passed" if all(checks.values()) else "failed",
                     }
                 time.sleep(0.1)
-            return {**report, "verdict": "setup_failed"}
+            return {
+                **report,
+                "verdict": "setup_failed",
+                "exitCode": process.poll(),
+                "output": log.read_text(errors="replace")[-4000:],
+            }
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -146,7 +151,9 @@ def verify_fixture(workspace, patch):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="harpy-ticket-pilot-") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="harpy-ticket-pilot-", dir=ROOT / ".dart_tool",
+    ) as directory:
         reports = {}
         variants = {
             "baseline": None,

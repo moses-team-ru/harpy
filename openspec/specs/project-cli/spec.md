@@ -84,6 +84,21 @@ The `harpy verify` command SHALL run Dart analysis and tests from the selected d
 - **WHEN** a user runs `harpy verify --json` and a check returns a nonzero exit code
 - **THEN** the JSON reports the failed check and the CLI exits with a nonzero code
 
+### Requirement: Inspect local verification in the Checks tab
+
+The terminal workspace SHALL show the selected project's local Dart analysis and test steps as a connected pipeline. It SHALL show each step's state using text and symbols, with color when enabled. The graph SHALL stack vertically when it cannot fit horizontally. The user SHALL be able to run or stop local verification from Checks and open each completed step's log separately.
+
+#### Scenario: Open the failed check's output
+
+- **WHEN** a local check fails and the user opens its step
+- **THEN** Harpy displays only that step's output and highlights recognized diagnostic severities
+- **AND** the user can return to the selected step in the pipeline
+
+#### Scenario: Open Checks without starting verification
+
+- **WHEN** the user selects the Checks tab, its status indicator, or terminal `/checks`
+- **THEN** Harpy opens the selected project's checks without starting a new run
+
 ### Requirement: Show activity during development turns
 Harpy SHALL show a progress indicator in the chat throughout a turn with a
 supported development profile. The indicator SHALL show the current operation
