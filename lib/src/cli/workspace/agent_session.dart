@@ -41,6 +41,7 @@ class DevelopmentSession {
     required void Function(String message) onMessage,
     required void Function(String message) onReply,
     required void Function(String activity) onActivity,
+    bool readOnly = false,
   }) async {
     if (_process != null) throw StateError('A turn is already running.');
     _cancelled = false;
@@ -59,6 +60,7 @@ class DevelopmentSession {
         prompt,
         config,
         integrations,
+        readOnly,
         onMessage,
         onReply,
         onActivity,
@@ -72,13 +74,14 @@ class DevelopmentSession {
     String prompt,
     Directory? config,
     List<WorkspaceIntegration> integrations,
+    bool readOnly,
     void Function(String) onMessage,
     void Function(String) onReply,
     void Function(String) onActivity,
   ) async {
     final process = await Process.start(
       executable,
-      _arguments(integrations),
+      _arguments(integrations, readOnly: readOnly),
       workingDirectory: directory,
       includeParentEnvironment: false,
       environment: {
@@ -237,7 +240,10 @@ class DevelopmentSession {
         '${status != null && message.isNotEmpty ? '\nProcess exited with status $status.' : ''}';
   }
 
-  List<String> _arguments(List<WorkspaceIntegration> integrations) {
+  List<String> _arguments(
+    List<WorkspaceIntegration> integrations, {
+    required bool readOnly,
+  }) {
     final session = _sessionId;
     final model = switch (executable) {
       'mimo' => Platform.environment['HARPY_MIMO_MODEL'],
@@ -253,7 +259,7 @@ class DevelopmentSession {
           '-c',
           'approval_policy="never"',
           '-c',
-          'sandbox_mode="workspace-write"',
+          'sandbox_mode="${readOnly ? 'read-only' : 'workspace-write'}"',
           '-c',
           'sandbox_workspace_write.writable_roots=[]',
           '-c',
@@ -262,7 +268,7 @@ class DevelopmentSession {
           'sandbox_workspace_write.exclude_slash_tmp=true',
           '-c',
           'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-          ..._codexIntegrations(integrations),
+          ..._codexIntegrations(integrations, allowProjectMcp: !readOnly),
           if (session != null) session,
           '-',
         ],
@@ -293,7 +299,10 @@ class DevelopmentSession {
     };
   }
 
-  List<String> _codexIntegrations(List<WorkspaceIntegration> integrations) {
+  List<String> _codexIntegrations(
+    List<WorkspaceIntegration> integrations, {
+    required bool allowProjectMcp,
+  }) {
     final nativeSkills = workspaceSkillPaths(directory).map(
       (file) =>
           '{path=${jsonEncode(path.join(directory, file))},enabled=false}',
@@ -320,8 +329,8 @@ class DevelopmentSession {
       ],
       for (final item in integrations.where((item) => item.server != null)) ...[
         '-c',
-        'mcp_servers.${item.name}.enabled=${item.enabled}',
-        if (item.enabled)
+        'mcp_servers.${item.name}.enabled=${item.enabled && allowProjectMcp}',
+        if (item.enabled && allowProjectMcp)
           for (final option in item.server!.entries) ...[
             '-c',
             'mcp_servers.${item.name}.${option.key}=${jsonEncode(option.value)}',

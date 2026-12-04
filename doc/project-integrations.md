@@ -22,7 +22,8 @@ changes, approve the new version in the panel. Keep supporting files in the
 committed checkout if the agent needs to open them.
 
 Use `/skill <name>` to pin an enabled bundled workflow or `/skill auto` to
-return to automatic selection.
+return to automatic selection. The [development stages](workspace.md#develop-in-stages)
+select a skill for one turn and keep your pinned preference.
 
 ## MCP servers
 

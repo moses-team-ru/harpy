@@ -151,16 +151,19 @@ Future<void> runDevelopmentMcp(
       case 'prompts/list':
         _result(id, {
           'prompts': [
-            {
-              'name': _reviewPrompt,
-              'description': 'Review a Harpy change against local conventions.',
-            },
+            if (skills.contains('code-review'))
+              {
+                'name': _reviewPrompt,
+                'description':
+                    'Review a Harpy change for correctness and simplicity.',
+              },
           ],
         });
       case 'prompts/get':
         final params = decoded['params'];
         if (params is! Map ||
             params['name'] != _reviewPrompt ||
+            !skills.contains('code-review') ||
             switch (params['arguments']) {
               null || Map(isEmpty: true) => false,
               _ => true,
@@ -171,13 +174,7 @@ Future<void> runDevelopmentMcp(
             'messages': [
               {
                 'role': 'user',
-                'content': {
-                  'type': 'text',
-                  'text':
-                      'Review the current Harpy change for correctness, '
-                      'tenant isolation, targeted verification, '
-                      'and unnecessary complexity. Report concrete findings.',
-                },
+                'content': {'type': 'text', 'text': harpySkill('code-review')},
               },
             ],
           });

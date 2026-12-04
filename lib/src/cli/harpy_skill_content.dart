@@ -3,6 +3,22 @@
 
 /// Harpy skill references bundled with the CLI.
 const harpySkillContent = <String, String>{
+  'brainstorm': '''
+# Explore a change before planning
+
+Use this workflow when the goal, user experience, or implementation direction is open.
+
+1. Restate the intended outcome and constraints. Inspect the current entry points,
+   project conventions, and related specs just enough to identify what can be reused.
+   Separate repository facts from assumptions.
+2. Compare the viable approaches on user impact, implementation cost, and the
+   hardest failure or migration case. Include the smallest viable change when it
+   solves the goal. Recommend one approach and explain the deciding trade-off.
+3. Record the proposed scope, concrete acceptance examples, and decisions that
+   materially affect behavior. Ask only for decisions that block the next stage.
+   Keep the discussion in chat. Carry the chosen direction into planning when
+   the user asks to proceed.
+''',
   'checks': '''
 # Verify a Harpy change and review the candidate
 
@@ -26,6 +42,50 @@ const harpySkillContent = <String, String>{
    confirms `/candidate apply` or `/candidate discard` and updates the
    board after review.
 ''',
+  'code-review': '''
+# Review a change for correctness and simplicity
+
+Use this workflow to review a diff or candidate. Keep standalone review read-only.
+
+1. Establish the intended behavior from the request, linked spec, and project
+   rules. Identify the comparison base and read the diff, relevant callers,
+   sibling implementations, and coverage. Include untracked changes when they
+   belong to the review.
+2. Trace the affected behavior through its normal entry points. Prioritize
+   regressions, broken API contracts, authorization and tenant scope, partial
+   writes, retries, older data, and missing failure-path verification when
+   those risks apply. Use concrete inputs or control flow as evidence.
+3. Check whether the diff duplicates a rule or state, adds unused options, or
+   introduces a wrapper where an existing path preserves the contract. Propose a
+   simpler replacement only after checking its callers and constraints. Preserve
+   validation, security, accessibility, and regression coverage.
+4. Report actionable findings by severity with file and line, triggering
+   conditions, consequence, and the smallest viable correction. Flag genuine
+   verification gaps separately. If there are no substantiated findings, say so
+   and report which checks ran and which remain.
+''',
+  'critical-review-loop': '''
+# Implement and iterate through critical review
+
+Use this workflow when implementing a multi-step change or when the user asks
+to revise an artifact until substantive findings are resolved.
+
+1. Start from the accepted plan or the task's acceptance criteria. Implement one
+   verifiable slice at a time and reuse the project's existing paths and checks.
+2. Review the complete affected behavior against the criteria after each slice.
+   Use an independent reviewer when available and authorized. Give them the
+   artifact, comparison base, and constraints without telling them what to find.
+   Otherwise do a separate review pass and report it as self-review.
+3. Verify findings against callers, tests, and contracts. Fix evidenced defects
+   and choose reversible implementation repairs within scope. Surface changes to
+   product behavior, public contracts, or scope that require the user's decision.
+4. Run the relevant checks after each correction, then review the updated
+   artifact again. Stop when a full pass needs no further in-scope changes, or
+   report the specific blocker if verification or review stops converging.
+5. Summarize acceptance coverage, concrete fixes, actual check results, and
+   remaining decisions. Leave candidate sealing, acceptance, and application to
+   the workspace's normal review flow.
+''',
   'data': '''
 # Change or inspect Harpy data
 
@@ -42,6 +102,30 @@ const harpySkillContent = <String, String>{
 4. Report any backfill, constraint, or rollback implications before applying
    a migration outside disposable storage. Use a read-only connection for
    diagnosing an existing database.
+''',
+  'planning': '''
+# Plan work and draft specifications
+
+Use this workflow to turn a selected direction or a clear request into
+reviewable tasks and acceptance criteria.
+
+1. Read the user request, linked task, relevant specs, and current behavior.
+   Identify missing decisions and constraints on compatibility, data, and rollout.
+2. Use the project's established task and spec format. In a project with OpenSpec,
+   draft or update the relevant change proposal, task checklist, and spec deltas.
+   Otherwise draft a Markdown spec in the project's existing docs or spec folder.
+   Describe observable behavior with concrete acceptance examples, including
+   failure paths that matter. Keep product decisions distinct from implementation steps.
+3. Split work into independently verifiable steps in dependency order. For each
+   step, state the intended change, its acceptance criteria, and how to verify it.
+   Keep unfinished steps unchecked. If the project uses a Harpy Spec manifest,
+   link acceptance scenarios to registered check IDs. Validate a committed
+   manifest against its reviewed revision with `harpy spec plan`. For drafts,
+   use the project's available spec validation and report checks that need a commit.
+4. Review the plan against current entry points and project rules. Give the user
+   links to the files, the first implementable task, and any decisions still open.
+   Keep edits to planning artifacts during this stage. In Harpy, the user can
+   link an accepted and committed Markdown spec to a Board card.
 ''',
   'resource': '''
 # Add a Harpy HTTP resource

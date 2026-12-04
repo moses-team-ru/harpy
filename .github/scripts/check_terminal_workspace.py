@@ -59,11 +59,23 @@ import time
 args = sys.argv[1:]
 assert args[0] == 'exec'
 assert '--json' in args
-assert 'sandbox_mode="workspace-write"' in args
 assert Path('tracked.txt').read_text().strip() == 'old text'
 context = sys.stdin.read().strip()
 assert 'You are the Harpy workspace assistant.' in context
 prompt = context.split('User request:\\n', 1)[1].strip()
+stage = next((name for name in ('brainstorm', 'plan', 'implement', 'review')
+              if f'Development stage: {name} ·' in context), None)
+mode = 'read-only' if stage in ('brainstorm', 'review') else 'workspace-write'
+assert f'sandbox_mode="{mode}"' in args
+if stage is not None:
+    plan = Path('ticket-pagination-plan.md')
+    if stage == 'plan':
+        plan.write_text('# Ticket pagination\\n\\n- [ ] Verify the cursor contract.\\n')
+    elif stage in ('implement', 'review'):
+        assert 'Verify the cursor contract.' in plan.read_text()
+    Path(os.environ['TMPDIR'], f'workflow-{stage}.json').write_text(json.dumps({
+        'arguments': args, 'context': context, 'cwd': os.getcwd(),
+    }))
 session = '12345678-0000-4000-8000-000000000001'
 print(json.dumps({'type': 'thread.started', 'thread_id': session}), flush=True)
 if prompt == 'silent codex':
@@ -91,7 +103,9 @@ if prompt == 'first prompt':
     print(json.dumps({'type': 'item.started', 'item': {'type': 'command_execution'}}), flush=True)
     time.sleep(0.5)
     print(json.dumps({'type': 'item.completed', 'item': {'type': 'command_execution', 'exit_code': 0}}), flush=True)
-if prompt == 'long reply':
+if stage is not None:
+    text = 'Workflow fixture: ' + stage
+elif prompt == 'long reply':
     text = '\\n'.join(f'Line {i:02}: ' + '界' * 65 for i in range(40))
 elif prompt == 'formatted reply':
     Path('chat-fixture.txt').write_text('original line\\nCandidate preview line\\n')
@@ -907,6 +921,32 @@ void main() {{
             json.loads(harpy_command.split('=', 1)[1]),
             *json.loads(harpy_args.split('=', 1)[1]),
         ]))
+        send(b'/workflow\r', 'Development workflow', '/workflow plan <request>')
+        stage_checkouts = set()
+        for stage, skill in [
+            ('brainstorm', 'brainstorm'), ('plan', 'planning'),
+            ('implement', 'critical-review-loop'), ('review', 'code-review'),
+        ]:
+            send(f'/workflow {stage} ticket pagination\r'.encode(),
+                 f'Workflow fixture: {stage}', 'Turn finished')
+            turn = json.loads((Path(temp) / f'workflow-{stage}.json').read_text())
+            stage_checkouts.add(turn['cwd'])
+            assert turn['cwd'] != str(pilot.resolve())
+            assert f'Selected Harpy workflow · {skill}' in turn['context']
+            assert 'Candidate comparison base:' in turn['context']
+            assert 'resume' in turn['arguments']
+            if stage in ('brainstorm', 'review'):
+                assert 'mcp_servers.team-docs.enabled=false' in turn['arguments']
+                assert not any('example.invalid' in arg for arg in turn['arguments'])
+            else:
+                assert 'mcp_servers.team-docs.enabled=true' in turn['arguments']
+        assert len(stage_checkouts) == 1
+        assert not (pilot / 'ticket-pagination-plan.md').exists()
+        send(b'/integrations\r', 'SKILLS & MCP', '[x] triage')
+        click(None, '[x] code-review', '[ ] code-review', 'Disabled code-review')
+        click('nav', 'Chat', '[Chat]')
+        send(b'/workflow review ticket pagination\r', 'Enable code-review in /integrations')
+        send(b'\x15', 'Send a task')
         send(b'/integrations\r', 'SKILLS & MCP', '[x] triage')
         click(None, '[x] triage', '[ ] triage', 'Disabled triage')
         click(None, '[x] harpy', '[ ] harpy', 'Disabled harpy')
@@ -925,7 +965,7 @@ void main() {{
         until('Restored Codex', 'candidate-pilot', 'Send a task')
         click('nav', 'Project', '[Project]')
         send(b'i', 'SKILLS & MCP', '[ ] triage', '[ ] team-docs', '[ ] harpy', '[ ] security')
-        send(b' ', '[ ] checks', 'Disabled checks')
+        click(None, '[x] checks', '[ ] checks', 'Disabled checks')
         send(b' ', '[x] checks', 'Enabled checks')
         quit_cli()
     finally:
@@ -994,6 +1034,9 @@ void main() {{
     assert json.loads(skill_metadata.stdout) == checks_skill['result']['structuredContent']
     assert invalid_resource['error']['code'] == -32602
     assert prompt['result']['messages'][0]['role'] == 'user'
+    assert prompt['result']['messages'][0]['content']['text'] == (
+        reference_dir / 'code-review.md'
+    ).read_text()
     inspection = subprocess.run(
         [*cli, 'inspect', '--json'], cwd=project, check=True, capture_output=True, text=True, timeout=20,
     )
@@ -1018,4 +1061,4 @@ void main() {{
     assert isolated_facts['kind'] == 'Unknown'
     assert isolated_facts['diagnostics'] == ['manifest_unavailable']
     print('Terminal navigation, agent activity and errors, database inspection, '
-          'restart, candidate review and apply, and MCP passed.')
+          'restart, candidate review and apply, staged workflows, and MCP passed.')

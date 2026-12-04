@@ -1,6 +1,6 @@
 ---
 name: harpy-development
-description: Build and maintain Dart applications with Harpy. Use for project setup, HTTP resources and middleware, database changes, scheduled work, verification of a Harpy task, and security review or deployment hardening.
+description: Build and maintain Dart applications with Harpy. Use to explore changes, plan tasks and specs, implement and review changes, or work with Harpy setup, HTTP, data, scheduling, and security.
 ---
 
 # Harpy Development
@@ -11,7 +11,12 @@ configuration, and tests before choosing an example. In the framework
 checkout, show usage with an example or scaffold a separate application
 when requested.
 
-Load the relevant workflow before changing code:
+Load the reference that fits the requested work.
+
+- [Brainstorm](references/brainstorm.md) to compare approaches and clarify scope.
+- [Planning](references/planning.md) to write task checklists, specs, and acceptance criteria.
+- [Critical review loop](references/critical-review-loop.md) to implement in slices, fix review findings, and verify again.
+- [Code review](references/code-review.md) to find correctness issues and unnecessary complexity.
 
 - [Setup](references/setup.md) for scaffolding, configuration, and starting a project.
 - [Resource](references/resource.md) for routes, handlers, middleware, and HTTP tests.

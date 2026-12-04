@@ -154,3 +154,23 @@ servers and show a brief purpose for each entry.
 
 - **WHEN** the instructions of an enabled project skill or the accepted configuration of an enabled project MCP server changes
 - **THEN** Harpy requires opting in to the updated integration before supplying it to a provider
+
+### Requirement: Run explicit development stages in one candidate
+The workspace SHALL offer brainstorming, planning, implementation, and
+review stages. An explicit stage SHALL select its enabled bundled workflow
+for that turn and preserve the project preference for subsequent chat.
+Planning SHALL direct the agent to produce specs and verifiable task steps.
+Implementation SHALL direct the agent to review, correct, and verify the
+change in slices.
+
+#### Scenario: Continue after planning
+- **WHEN** the operator starts implementation after planning without switching sessions or changing integrations
+- **THEN** the implementation turn uses the candidate and provider conversation from planning
+
+#### Scenario: Inspect a change
+- **WHEN** the operator starts brainstorming or standalone review with Codex
+- **THEN** Harpy requests read-only workspace access and disables project MCP servers for that turn
+
+#### Scenario: A stage skill is disabled
+- **WHEN** the operator starts a stage whose primary workflow is disabled
+- **THEN** Harpy reports the disabled workflow and starts no provider turn

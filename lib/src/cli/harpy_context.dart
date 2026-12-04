@@ -23,6 +23,12 @@ Use `harpy verify` for local Dart analysis and tests when available. Use
 `/candidate verify` after review to associate check results with a sealed
 candidate.
 
+Match the depth of the workflow to the request. Explore options when the
+direction is open, turn an agreed scope into tasks and acceptance criteria,
+and implement in verifiable slices. Review substantive changes and verify
+corrections before handing them back. A request to brainstorm, plan, or
+review alone does not authorize implementation.
+
 The harness gives each development session a candidate Git checkout based
 on committed HEAD. Treat a linked task specification as the acceptance
 criteria. Describe proposed or actual changes, report checks that ran, and
@@ -35,12 +41,50 @@ tools, checks, or edits that are unavailable. Work in the user's language.
 List<String> get harpySkillNames => harpySkillContent.keys.toList();
 
 const _skillDescriptions = {
+  'brainstorm': 'compare approaches and clarify scope before planning',
+  'code-review':
+      'find correctness regressions and unnecessary complexity in a change',
+  'critical-review-loop':
+      'implement in slices and recheck after each review fix',
+  'planning':
+      'draft specs, acceptance scenarios, and ordered implementation tasks',
   'setup': 'scaffold or configure an application and start it locally',
   'resource': 'add routes, handlers, middleware, and HTTP tests',
   'data': 'integrate databases, inspect schemas, and design migrations',
-  'checks': 'implement scheduled work, run verification, and review a candidate',
+  'checks':
+      'implement scheduled work, run verification, and review a candidate',
   'security': 'harden a deployment and review a change for security risks',
 };
+
+/// Explicit development stages available from the workspace composer.
+enum HarpyWorkflowStage {
+  /// Explore options and settle the scope.
+  brainstorm('brainstorm', 'Compare options and clarify scope', readOnly: true),
+
+  /// Draft a specification and ordered tasks.
+  plan('planning', 'Draft a spec and ordered tasks'),
+
+  /// Implement and verify a change in slices.
+  implement('critical-review-loop', 'Implement and review in verified slices'),
+
+  /// Inspect a proposed change without editing it.
+  review('code-review', 'Review the current change', readOnly: true);
+
+  const HarpyWorkflowStage(
+    this.skill,
+    this.description, {
+    this.readOnly = false,
+  });
+
+  /// Primary bundled skill for this stage.
+  final String skill;
+
+  /// Short purpose shown in workspace help.
+  final String description;
+
+  /// Whether Codex should inspect the workspace with filesystem writes disabled.
+  final bool readOnly;
+}
 
 /// Describes the available framework workflows for automatic selection.
 String get harpySkillCatalog => harpySkillCatalogFor(harpySkillNames);

@@ -60,6 +60,7 @@ enum _SlashCommand {
   agents('/agents'),
   links('/links'),
   skill('/skill'),
+  workflow('/workflow'),
   integrations('/integrations'),
   board('/board'),
   add('/add'),
@@ -1213,6 +1214,8 @@ class _TerminalWorkspace {
         } else {
           _notice = 'Skill disabled or unknown. Use /integrations.';
         }
+      case _SlashCommand.workflow:
+        _runWorkflow(value);
       case _SlashCommand.board:
         _focus(_Panel.board);
       case _SlashCommand.add:
@@ -1752,6 +1755,10 @@ class _TerminalWorkspace {
         'auto',
         ...harpySkillNames,
       ].where((skill) => skill.startsWith(value)),
+      _SlashCommand.workflow => [
+        for (final stage in HarpyWorkflowStage.values)
+          if (stage.name.startsWith(value)) '${stage.name} ',
+      ],
       _SlashCommand.connect when value.startsWith('sqlite ') => _fileChoices(
         value.substring(7),
       ).map((file) => 'sqlite $file'),
@@ -1917,24 +1924,62 @@ class _TerminalWorkspace {
     await _sendToAgent(project, 'Task #${task.id} · ${task.title}', task: task);
   }
 
+  void _runWorkflow(String value) {
+    if (value.isEmpty) {
+      _show(
+        'Development workflow',
+        [
+          for (final stage in HarpyWorkflowStage.values)
+            '/workflow ${stage.name} <request> · ${stage.description}',
+          '',
+          'Stages use the current candidate. Use /new for a separate change.',
+        ].join('\n'),
+      );
+      return;
+    }
+    final separator = value.indexOf(' ');
+    final name = separator < 0 ? value : value.substring(0, separator);
+    final stage = HarpyWorkflowStage.values
+        .where((stage) => stage.name == name)
+        .firstOrNull;
+    if (stage == null) {
+      _notice = 'Unknown stage. Use /workflow to see available stages.';
+    } else if (separator < 0) {
+      _prepare('/workflow $name ');
+    } else if (_project.selectedAgent == null) {
+      _prepare('/workflow $value');
+      _notice = 'Choose an agent in Agents to start this stage';
+    } else {
+      unawaited(
+        _sendToAgent(
+          _project,
+          value.substring(separator + 1).trimLeft(),
+          stage: stage,
+        ),
+      );
+    }
+  }
+
   Future<void> _sendToAgent(
     _Project project,
     String prompt, {
     WorkspaceTask? task,
+    HarpyWorkflowStage? stage,
   }) async {
     final agent = _agents[project.selectedAgent!];
+    final input = stage == null ? prompt : '/workflow ${stage.name} $prompt';
     if (!agent.installed) {
       _clearPreview();
       project
         ..turnResult = _TurnResult.failed
         ..conversationScroll = 0;
-      _logTurn(project, prompt, role: _ChatRole.user);
+      _logTurn(project, input, role: _ChatRole.user);
       _logTurn(project, 'Error · ${agent.name} is unavailable on PATH.');
       _notice = 'Turn failed · see session output';
       return;
     }
     if (project.agentRunning || project.candidateActionRunning) {
-      project.composer = _TextInput(prompt);
+      project.composer = _TextInput(input);
       _notice = project.agentRunning
           ? 'An agent turn is running. Use /stop to cancel it.'
           : 'A candidate action is running.';
@@ -1962,10 +2007,35 @@ class _TerminalWorkspace {
     });
     _clearPreview();
     _notice = 'Starting ${agent.name} turn';
-    _logTurn(project, prompt, role: _ChatRole.user);
+    _logTurn(project, input, role: _ChatRole.user);
     var outcome = _TurnResult.failed;
     RandomAccessFile? candidateLock;
     try {
+      final source = project.candidateSource ?? project;
+      final integrations = readWorkspaceIntegrations(
+        source.root,
+        source.settings.read(),
+      );
+      final enabled = integrations.where((item) => item.enabled).toList();
+      final harpySkills = enabled
+          .where((item) => item.bundled && !item.isMcp)
+          .toList();
+      if (stage != null &&
+          !harpySkills.any((item) => item.name == stage.skill)) {
+        project.composer = _TextInput(input);
+        throw FormatException(
+          'Enable ${stage.skill} in /integrations to use this stage.',
+        );
+      }
+      final localSkills = enabled
+          .where((item) => !item.bundled && !item.isMcp)
+          .toList();
+      if (localSkills.fold(0, (size, item) => size + item.content!.length) >
+          128 * 1024) {
+        throw const FormatException(
+          'Enabled project skills exceed the context limit. Disable unused skills in /integrations.',
+        );
+      }
       final session = project.developmentSession ??=
           await _createDevelopmentSession(project, agent.executable, task?.id);
       candidateLock = project.candidates.lock(session.candidateId);
@@ -1989,29 +2059,44 @@ class _TerminalWorkspace {
           'Commit the linked specification before running this card.',
         );
       }
-      final source = project.candidateSource ?? project;
-      final integrations = readWorkspaceIntegrations(source.root, source.settings.read());
-      final enabled = integrations.where((item) => item.enabled).toList();
-      final harpySkills = enabled.where((item) => item.bundled && !item.isMcp).toList();
-      final localSkills = enabled.where((item) => !item.bundled && !item.isMcp).toList();
-      if (localSkills.fold(0, (size, item) => size + item.content!.length) > 128 * 1024) {
-        throw const FormatException('Enabled project skills exceed the context limit. Disable unused skills in /integrations.');
-      }
-      final pinned = harpySkills.where((item) => item.name == source.selectedSkill).firstOrNull;
-      final useHarpyMcp = agent.executable == 'codex' &&
+      final requestedSkill = stage?.skill ?? source.selectedSkill;
+      final pinned = harpySkills
+          .where((item) => item.name == requestedSkill)
+          .firstOrNull;
+      final companionNames = {
+        if (task != null && agent.executable == 'codex') 'critical-review-loop',
+        if (stage == HarpyWorkflowStage.implement ||
+            task != null && agent.executable == 'codex')
+          'code-review',
+      };
+      final supplemental = harpySkills.where(
+        (item) => item != pinned && companionNames.contains(item.name),
+      );
+      final useHarpyMcp =
+          agent.executable == 'codex' &&
           enabled.any((item) => item.id == 'mcp:harpy');
       final context = [
         harpyWorkflow,
+        if (stage != null) ...[
+          'Development stage: ${stage.name} · ${stage.description}.',
+          'Apply this stage to the current request. Move to another stage only when requested.',
+          'Candidate comparison base: ${record.base}.',
+          if (stage.readOnly) 'Keep the checkout unchanged and report in chat.',
+        ],
         if (harpySkills.isNotEmpty)
           harpySkillCatalogFor(harpySkills.map((item) => item.name)),
         if (pinned != null) ...[
           'Selected Harpy workflow · ${pinned.name}',
           'Installed skill manifest: ${jsonEncode(bundledSkillManifest(pinned.name, version))}',
           pinned.content!,
-        ] else if (!useHarpyMcp)
-          for (final skill in harpySkills) skill.content!,
+        ],
+        for (final skill in supplemental) skill.content!,
+        if (!useHarpyMcp && (pinned == null || stage != null))
+          for (final skill in harpySkills)
+            if (skill != pinned && !companionNames.contains(skill.name))
+              skill.content!,
         if (useHarpyMcp && harpySkills.isNotEmpty)
-          'For Harpy implementation or setup, load the relevant enabled workflow using harpy_skill before exploring or editing. If a workflow is provided, use it directly.',
+          'Use the supplied workflows directly. Load other relevant enabled workflows with harpy_skill as needed for brainstorming, planning, implementation, or review.',
         for (final skill in localSkills) ...[
           'Enabled project skill · ${skill.name} (${skill.source})',
           skill.content!,
@@ -2044,6 +2129,7 @@ class _TerminalWorkspace {
       final status = await session.send(
         context,
         integrations: integrations,
+        readOnly: stage?.readOnly ?? false,
         onMessage: (message) => _logTurn(project, message),
         onReply: (message) {
           project.agentActivity = 'Preparing response';
@@ -2309,6 +2395,8 @@ class _TerminalWorkspace {
       (_SlashCommand.links, '[number]', 'List or open chat links'),
       (_SlashCommand.skill, '', 'List workflows'),
       (_SlashCommand.skill, '<name|auto>', 'Select a workflow'),
+      (_SlashCommand.workflow, '', 'List development stages'),
+      (_SlashCommand.workflow, '<stage> <request>', 'Run a development stage'),
       (_SlashCommand.stop, '', 'Stop the active turn'),
       (_SlashCommand.candidate, '', 'Open the latest candidate'),
       (_SlashCommand.candidate, '<action> [ID]', 'List, review, verify, apply, or discard a candidate'),

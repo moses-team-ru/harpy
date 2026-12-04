@@ -54,7 +54,7 @@ login and isolated configuration. Set `HARPY_MIMO_MODEL` or
 `HARPY_OPENCODE_MODEL` to select a `provider/model`. Set
 `HARPY_AGENT_IDLE_TIMEOUT_SECONDS` to override the five-minute idle timeout.
 
-Use `/skill` to list setup, resource, data, checks, and security workflows.
+Use `/skill` to list bundled workflows.
 Pin a workflow with `/skill resource` or choose automatic selection with
 `/skill auto`. The CLI equivalents are `harpy skill <name>`,
 `harpy skill <name> --json`, and `harpy skill <name> --preview`.
@@ -63,6 +63,29 @@ Every profile receives Harpy workflow and project context. Codex also gets
 the local `harpy_project`, `harpy_workflow`, and `harpy_skill` MCP tools.
 For an external MCP client, run `harpy mcp` over stdio from the project
 directory. Use `harpy inspect --json` for machine-readable project metadata.
+
+## Develop in stages
+
+Run `/workflow` to list the stages, or start with the stage your request needs.
+Each command uses the current candidate. Use `/new` for a separate change.
+
+| Command | Result |
+| --- | --- |
+| `/workflow brainstorm <goal>` | Compare options and clarify scope in chat. |
+| `/workflow plan <direction>` | Draft a spec, acceptance scenarios, and a task checklist in the candidate. |
+| `/workflow implement <task>` | Implement a slice and iterate through review and targeted checks. |
+| `/workflow review <scope>` | Inspect the candidate and report findings in chat. |
+
+The stage selects its bundled skill for that turn. Enable the skill in
+**Integrations** to use the stage. Codex runs brainstorm and review in
+read-only mode with project MCP servers paused. The other profiles can
+discuss plans and reviews using the supplied context.
+
+To track the work on the Board, commit the accepted spec, create a card
+with `/add <title>`, and link it with `/task-spec <path>`. Running a
+card gives the agent its description and committed spec. Codex also receives
+the implementation and review workflows when those skills are enabled.
+Use [candidate verification](candidates.md) to review and apply the result.
 
 ## Board, files, and databases
 
