@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:harpy/src/cli/workspace/workspace_control.dart';
 import 'package:harpy/src/cli/workspace/workspace_integrations.dart';
@@ -9,7 +10,12 @@ import 'package:path/path.dart' as path;
 /// A process-backed development session in a separate Git worktree.
 class DevelopmentSession {
   /// Opens a session in a candidate worktree created by Harpy.
-  DevelopmentSession(this.directory, this.executable, this.candidateId);
+  DevelopmentSession(
+    this.directory,
+    this.executable,
+    this.candidateId,
+    this.version,
+  );
 
   /// Absolute path to the candidate workspace.
   final String directory;
@@ -19,6 +25,9 @@ class DevelopmentSession {
 
   /// Persistent identity of this candidate.
   final String candidateId;
+
+  /// Harpy version reported by the bundled development MCP server.
+  final String version;
 
   Process? _process;
   String? _sessionId;
@@ -83,13 +92,10 @@ class DevelopmentSession {
     void Function(String) onReply,
     void Function(String) onActivity,
   ) async {
+    final harpy = await _harpyMcp(integrations, workspaceControl);
     final process = await Process.start(
       executable,
-      _arguments(
-        integrations,
-        readOnly: readOnly,
-        workspaceControl: workspaceControl,
-      ),
+      _arguments(integrations, readOnly: readOnly, harpy: harpy),
       workingDirectory: directory,
       includeParentEnvironment: false,
       environment: {
@@ -97,7 +103,7 @@ class DevelopmentSession {
           if (_agentEnvironment.contains(entry.key) ||
               (executable == 'claude' && entry.key == 'ANTHROPIC_API_KEY'))
             entry.key: entry.value,
-        ..._providerEnvironment(),
+        ..._providerEnvironment(harpy),
         if (config != null) 'XDG_CONFIG_HOME': config.path,
       },
     );
@@ -263,7 +269,7 @@ class DevelopmentSession {
   List<String> _arguments(
     List<WorkspaceIntegration> integrations, {
     required bool readOnly,
-    required WorkspaceControl? workspaceControl,
+    required _HarpyMcp? harpy,
   }) {
     final session = _sessionId;
     final model = switch (executable) {
@@ -292,7 +298,7 @@ class DevelopmentSession {
         ..._codexIntegrations(
           integrations,
           allowProjectMcp: !readOnly,
-          workspaceControl: workspaceControl,
+          harpy: harpy,
         ),
         if (session != null) session,
         '-',
@@ -304,8 +310,24 @@ class DevelopmentSession {
         '--output-format',
         'stream-json',
         '--strict-mcp-config',
+        '--permission-mode',
+        'dontAsk',
         '--tools',
         '',
+        if (harpy != null) ...[
+          '--mcp-config',
+          jsonEncode({
+            'mcpServers': {
+              'harpy': {
+                'command': Platform.resolvedExecutable,
+                'args': harpy.arguments,
+                'env': harpy.environment,
+              },
+            },
+          }),
+          '--allowedTools',
+          'mcp__harpy__*',
+        ],
         if (session != null) ...['--resume', session],
       ],
       'mimo' || 'opencode' => [
@@ -327,34 +349,32 @@ class DevelopmentSession {
   List<String> _codexIntegrations(
     List<WorkspaceIntegration> integrations, {
     required bool allowProjectMcp,
-    required WorkspaceControl? workspaceControl,
+    required _HarpyMcp? harpy,
   }) {
     final nativeSkills = workspaceSkillPaths(directory).map(
       (file) =>
           '{path=${jsonEncode(path.join(directory, file))},enabled=false}',
     );
-    final enabled = integrations.where((item) => item.enabled);
-    final names = enabled
-        .where((item) => item.bundled && !item.isMcp)
-        .map((item) => item.name);
-    final harpyArgs = enabled.any((item) => item.id == 'mcp:harpy')
-        ? _mcpArguments()
-        : null;
     return [
       '-c',
       'skills.include_instructions=false',
       '-c',
       'skills.config=[${nativeSkills.join(',')}]',
       '-c',
-      'mcp_servers.harpy.enabled=${harpyArgs != null}',
+      'mcp_servers.harpy.enabled=${harpy != null}',
       '-c',
       'mcp_servers.harpy.command=${jsonEncode(Platform.resolvedExecutable)}',
-      if (harpyArgs != null) ...[
+      if (harpy != null) ...[
         '-c',
-        'mcp_servers.harpy.args=${jsonEncode([...harpyArgs, '--skills=${names.join(',')}', if (workspaceControl != null) '--workspace-port=${workspaceControl.port}'])}',
-        if (workspaceControl != null) ...[
+        'mcp_servers.harpy.required=true',
+        // Harpy enforces its own turn scope and operator confirmations.
+        '-c',
+        'mcp_servers.harpy.default_tools_approval_mode="approve"',
+        '-c',
+        'mcp_servers.harpy.args=${jsonEncode(harpy.arguments)}',
+        for (final entry in harpy.environment.entries) ...[
           '-c',
-          'mcp_servers.harpy.env.HARPY_WORKSPACE_TOKEN=${jsonEncode(workspaceControl.token)}',
+          'mcp_servers.harpy.env.${entry.key}=${jsonEncode(entry.value)}',
         ],
       ],
       for (final item in integrations.where((item) => item.server != null)) ...[
@@ -373,7 +393,33 @@ class DevelopmentSession {
     ];
   }
 
-  List<String>? _mcpArguments() {
+  Future<_HarpyMcp?> _harpyMcp(
+    List<WorkspaceIntegration> integrations,
+    WorkspaceControl? workspaceControl,
+  ) async {
+    if (!integrations.any((item) => item.id == 'mcp:harpy' && item.enabled)) {
+      return null;
+    }
+    final arguments = await _mcpArguments();
+    if (arguments == null) return null;
+    final names = integrations
+        .where((item) => item.enabled && item.bundled && !item.isMcp)
+        .map((item) => item.name);
+    return (
+      arguments: [
+        ...arguments,
+        '--skills=${names.join(',')}',
+        if (workspaceControl != null)
+          '--workspace-port=${workspaceControl.port}',
+      ],
+      environment: {
+        if (workspaceControl != null)
+          'HARPY_WORKSPACE_TOKEN': workspaceControl.token,
+      },
+    );
+  }
+
+  Future<List<String>?> _mcpArguments() async {
     final script = Platform.script;
     if (script.scheme != 'file') return null;
     final filename = script.toFilePath();
@@ -391,6 +437,18 @@ class DevelopmentSession {
       // Keep the script invocation when its file identity is unavailable.
     }
     final packages = Platform.packageConfig;
+    if (packages != null && filename.endsWith('.dart')) {
+      final entry = await Isolate.resolvePackageUri(
+        Uri.parse('package:harpy/src/cli/development_mcp.dart'),
+      );
+      if (entry?.scheme == 'file') {
+        return [
+          '--packages=${Uri.base.resolve(packages).toFilePath()}',
+          entry!.toFilePath(),
+          version,
+        ];
+      }
+    }
     return [
       if (packages != null)
         '--packages=${Uri.base.resolve(packages).toFilePath()}',
@@ -399,26 +457,38 @@ class DevelopmentSession {
     ];
   }
 
-  Map<String, String> _providerEnvironment() {
+  Map<String, String> _providerEnvironment(_HarpyMcp? harpy) {
     final prefix = switch (executable) {
       'mimo' => 'MIMOCODE',
       'opencode' => 'OPENCODE',
       _ => null,
     };
     if (prefix == null) return {};
+    final permission = {'*': 'deny', if (harpy != null) 'harpy_*': 'allow'};
     return {
       '${prefix}_DISABLE_PROJECT_CONFIG': '1',
       '${prefix}_DISABLE_AUTOUPDATE': '1',
       '${prefix}_DISABLE_CLAUDE_CODE': '1',
-      if (executable == 'mimo') 'MIMOCODE_DISABLE_INSTRUCTIONS': '1',
-      '${prefix}_PERMISSION': '{"*":"deny"}',
+      if (executable == 'mimo') ...{
+        'MIMOCODE_DISABLE_INSTRUCTIONS': '1',
+        // Expose the Harpy tools directly so the same allow rules apply.
+        'MIMOCODE_CODEX_MODE': 'false',
+        'MIMOCODE_MCP_TOOL_SEARCH': 'false',
+      },
+      '${prefix}_PERMISSION': jsonEncode(permission),
       '${prefix}_CONFIG_CONTENT': jsonEncode({
-        'permission': {'*': 'deny'},
+        'permission': permission,
         'agent': {
-          'build': {
-            'permission': {'*': 'deny'},
-          },
+          'build': {'permission': permission},
         },
+        if (harpy != null)
+          'mcp': {
+            'harpy': {
+              'type': 'local',
+              'command': [Platform.resolvedExecutable, ...harpy.arguments],
+              'environment': harpy.environment,
+            },
+          },
       }),
     };
   }
@@ -555,6 +625,8 @@ class DevelopmentSession {
   /// Returns a short name for the candidate.
   String get name => path.basename(directory);
 }
+
+typedef _HarpyMcp = ({List<String> arguments, Map<String, String> environment});
 
 const _agentEnvironment = {
   'PATH',

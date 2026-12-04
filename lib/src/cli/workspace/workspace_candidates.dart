@@ -47,6 +47,7 @@ extension _WorkspaceCandidates on _TerminalWorkspace {
       await Directory(directory).resolveSymbolicLinks(),
       executable,
       record.id,
+      version,
     );
   }
 
