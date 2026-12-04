@@ -107,6 +107,9 @@ if prompt == 'first prompt':
 if prompt in ('manage board from chat', 'ticket pagination') and stage in (None, 'review'):
     def mcp_config(key):
         return json.loads(next(arg for arg in args if arg.startswith(key + '=')).split('=', 1)[1])
+    assert mcp_config('approval_policy') == 'never'
+    assert mcp_config('mcp_servers.harpy.required') is True
+    assert mcp_config('mcp_servers.harpy.default_tools_approval_mode') == 'approve'
     command = [mcp_config('mcp_servers.harpy.command'), *mcp_config('mcp_servers.harpy.args')]
     token = mcp_config('mcp_servers.harpy.env.HARPY_WORKSPACE_TOKEN')
     requests = [
@@ -199,6 +202,7 @@ print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 't
     native_agent = '''import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -220,15 +224,32 @@ if prompt == 'silent native':
 if name == 'claude':
     assert '--bare' in args and '--strict-mcp-config' in args
     assert args[args.index('--tools') + 1] == ''
+    assert args[args.index('--permission-mode') + 1] == 'dontAsk'
+    assert args[args.index('--allowedTools') + 1] == 'mcp__harpy__*'
+    config = json.loads(args[args.index('--mcp-config') + 1])['mcpServers']
+    assert set(config) == {'harpy'}
+    server = config['harpy']
+    command = [server['command'], *server['args']]
+    environment = server['env']
     if prompt == 'claude auth':
         print(json.dumps({'type': 'result', 'is_error': True,
                           'errors': ['401 Unauthorized fixture']}), flush=True)
         time.sleep(30)
-    print(json.dumps({'type': 'result', 'session_id': 'fixture_claude_session', 'result': 'Claude replied'}))
 else:
     prefix = 'MIMOCODE' if name == 'mimo' else 'OPENCODE'
-    assert json.loads(os.environ[prefix + '_PERMISSION']) == {'*': 'deny'}
+    permission = {'*': 'deny', 'harpy_*': 'allow'}
+    assert json.loads(os.environ[prefix + '_PERMISSION']) == permission
+    config = json.loads(os.environ[prefix + '_CONFIG_CONTENT'])
+    assert config['permission'] == config['agent']['build']['permission'] == permission
+    assert set(config['mcp']) == {'harpy'}
+    server = config['mcp']['harpy']
+    assert server['type'] == 'local'
+    command = server['command']
+    environment = server['environment']
     assert os.environ[prefix + '_DISABLE_PROJECT_CONFIG'] == '1'
+    if name == 'mimo':
+        assert os.environ['MIMOCODE_CODEX_MODE'] == 'false'
+        assert os.environ['MIMOCODE_MCP_TOOL_SEARCH'] == 'false'
     assert Path(os.environ['XDG_CONFIG_HOME']).name.startswith('harpy-provider-config-')
     assert not (Path(os.environ['XDG_CONFIG_HOME']) / 'opencode' / 'opencode.jsonc').exists()
     assert '--pure' in args and args[args.index('--format') + 1] == 'json'
@@ -246,6 +267,21 @@ else:
         print('\\x1b[91mConfiguration is invalid at x\\x1b[0m', file=sys.stderr)
         print('configuration-private-fixture', file=sys.stderr)
         sys.exit(1)
+if prompt in ('native reply', 'opencode prompt', 'claude prompt'):
+    requests = [
+        {'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-11-25'}},
+        {'method': 'notifications/initialized'},
+        {'id': 2, 'method': 'tools/call', 'params': {'name': 'harpy_workspace',
+            'arguments': {'operation': 'board_list'}}},
+    ]
+    result = subprocess.run(
+        command, input=''.join(json.dumps({'jsonrpc': '2.0', **req}) + '\\n' for req in requests),
+        env={**os.environ, **environment}, check=True, capture_output=True, text=True, timeout=10,
+    )
+    assert json.loads(result.stdout.splitlines()[-1])['result']['structuredContent'] == {'cards': []}
+if name == 'claude':
+    print(json.dumps({'type': 'result', 'session_id': 'fixture_claude_session', 'result': 'Claude replied'}))
+else:
     if prompt == 'invalid account':
         print(json.dumps({'type': 'error', 'sessionID': session,
                           'error': {'data': {'message': 'Invalid API key fixture'}}}))

@@ -2093,9 +2093,7 @@ class _TerminalWorkspace {
       final supplemental = harpySkills.where(
         (item) => item != pinned && companionNames.contains(item.name),
       );
-      final useHarpyMcp =
-          agent.executable == 'codex' &&
-          enabled.any((item) => item.id == 'mcp:harpy');
+      final useHarpyMcp = enabled.any((item) => item.id == 'mcp:harpy');
       final readOnly = stage?.readOnly ?? false;
       if (useHarpyMcp) {
         try {
@@ -2140,12 +2138,15 @@ class _TerminalWorkspace {
         'Candidate metadata: ${jsonEncode(harpyProjectFacts(session.directory))}',
         if (useHarpyMcp)
           'Use the local harpy MCP tools for framework and workspace guidance when useful.',
-        if (workspaceControl != null) ...[
-          'Use harpy_workspace for requested board changes and project state. Save cards in one batch with board_save. Each card can link a Markdown spec from this candidate or the project.',
-          'Use harpy_workspace for integration, skill, and candidate requests. Pending requests are reviewed by the operator through /agent-action. Report pending actions as pending.',
-        ],
+        if (workspaceControl != null)
+          if (readOnly)
+            'Use harpy_workspace to inspect the board, integrations, and candidate status.'
+          else ...[
+            'Use harpy_workspace for requested board changes and project state. Save cards in one batch with board_save. Each card can link a Markdown spec from this candidate or the project.',
+            'Use harpy_workspace for integration, skill, and candidate requests. Pending requests are reviewed by the operator through /agent-action. Report pending actions as pending.',
+          ],
         if (agent.executable != 'codex')
-          'This profile can discuss or propose changes using the supplied context. Tools are disabled.',
+          'This profile uses the supplied context and any enabled Harpy MCP tools. Shell and file tools are disabled.',
         '',
         'User request:',
         prompt,

@@ -48,7 +48,8 @@ server formats.
 
 Local mode keeps a draft and runs local checks. Harpy locates installed
 Codex, Claude Code, MiMo Code, and OpenCode executables. Codex can edit in a
-candidate checkout. The other local profiles run with tool access disabled.
+candidate checkout. The other profiles use the bundled Harpy MCP for workspace
+operations and receive project and workflow context in chat.
 Claude Code uses `ANTHROPIC_API_KEY`. MiMo Code and OpenCode use their stored
 login and isolated configuration. Set `HARPY_MIMO_MODEL` or
 `HARPY_OPENCODE_MODEL` to select a `provider/model`. Set
@@ -59,14 +60,14 @@ Pin a workflow with `/skill resource` or choose automatic selection with
 `/skill auto`. The CLI equivalents are `harpy skill <name>`,
 `harpy skill <name> --json`, and `harpy skill <name> --preview`.
 
-Every profile receives Harpy workflow and project context. Codex also gets
-the local `harpy_project`, `harpy_workflow`, and `harpy_skill` MCP tools.
+With the bundled Harpy MCP enabled, each provider gets the local
+`harpy_project`, `harpy_workflow`, and `harpy_skill` MCP tools.
 For an external MCP client, run `harpy mcp` over stdio from the project
 directory. Use `harpy inspect --json` for machine-readable project metadata.
 
-### Ask Codex to manage the workspace
+### Ask an agent to manage the workspace
 
-With the bundled Harpy MCP enabled, ask Codex to create or update Board
+With the bundled Harpy MCP enabled, ask an agent to create or update Board
 cards, link specs, or move cards between columns. For example, ask it to
 “Create a Board card for each task in this spec and link the relevant file.”
 The managed `harpy_workspace` tool writes the cards to the source project's
@@ -74,7 +75,7 @@ Board and returns their IDs. It can link a Markdown draft in the current
 candidate. Bring the spec into the project's committed checkout before
 running the linked card.
 
-Codex can list the available skills and MCP servers, read the current
+Agents can list the available skills and MCP servers, read the current
 candidate's check results, and request integration changes, skill selection,
 or a candidate action. Use `/agent-action` to review the pending request and
 press Enter to approve it. Use `/agent-action reject` to dismiss it. Candidate

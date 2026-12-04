@@ -10,6 +10,41 @@ const _workflowUri = 'harpy://development/workflow';
 const _projectUri = 'harpy://development/project';
 const _reviewPrompt = 'harpy_review';
 
+// A lightweight entry point for managed MCP launched by the Dart SDK.
+Future<void> main(List<String> arguments) async {
+  exitCode = await runDevelopmentMcpCommand(arguments.skip(1), arguments.first);
+}
+
+/// Runs the development MCP command with the active CLI version.
+Future<int> runDevelopmentMcpCommand(
+  Iterable<String> arguments,
+  String version,
+) async {
+  final options = <String, String>{};
+  for (final option in arguments) {
+    final equals = option.indexOf('=');
+    if (equals < 0) continue;
+    options[option.substring(0, equals)] = option.substring(equals + 1);
+  }
+  final portOption = options['--workspace-port'];
+  final port = int.tryParse(portOption ?? '');
+  if (options.length != arguments.length ||
+      options.keys.any(
+        (key) => key != '--skills' && key != '--workspace-port',
+      ) ||
+      (portOption != null && (port == null || port < 1 || port > 65535))) {
+    stderr.writeln('Usage: harpy mcp [--skills=name,...]');
+    return 64;
+  }
+  await runDevelopmentMcp(
+    Directory.current.path,
+    version,
+    skillNames: options['--skills']?.split(','),
+    workspacePort: port,
+  );
+  return 0;
+}
+
 List<Map<String, Object>> _tools(List<String> skills, bool managed) => [
   {
     'name': 'harpy_project',
