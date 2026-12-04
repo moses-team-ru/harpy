@@ -32,10 +32,13 @@ project and a simulated agent reply.
   and web links. Use `/links` for keyboard access.
 - Review an agent's changes as a Git candidate. Verify the exact reviewed
   commit in an isolated checkout before applying it.
+- Use `/workflow` to brainstorm, draft a spec and tasks, implement, or review.
+  Open **Integrations** to choose the skills and MCP servers for the project.
 - Link specifications to Kanban cards, preview files and diffs, and inspect
   databases with read-only queries.
 
-[Workspace guide](doc/workspace.md) · [Candidate workflow](doc/candidates.md) ·
+[Workspace guide](doc/workspace.md) · [Development stages](doc/workspace.md#develop-in-stages) ·
+[Project integrations](doc/project-integrations.md) · [Candidate workflow](doc/candidates.md) ·
 [Screenshot gallery](doc/workspace-gallery.md)
 
 ## Build a Dart API

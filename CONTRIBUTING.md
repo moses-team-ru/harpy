@@ -47,12 +47,12 @@ public APIs. Keep issue and pull request discussions respectful.
 ## Publishing a Release
 
 In the release pull request, bump the version in `pubspec.yaml` and
-`bin/harpy.dart`, and add the version to `CHANGELOG.md`. When the changes
-reach `main`, GitHub Actions runs analysis, tests, and the CLI scaffold check.
-For a version absent from pub.dev, it also validates the package with
-`dart pub publish --dry-run` and pushes a `v<version>` tag at the checked
-commit. The tag triggers **Publish to pub.dev**. Pushes with an already
-published version skip tagging.
+`bin/harpy.dart`, and add the version to `CHANGELOG.md`. Pull requests and
+`release/**` branches run the compatibility checks, stable Dart CI, and
+`dart pub publish --dry-run`. A successful push to `main` can also create
+`v<version>` at the checked commit if the version is unpublished. The tag
+triggers **Publish to pub.dev**, which verifies the version and `main`
+history, compiles the examples, and publishes through pub.dev OIDC.
 
 Repository setup for automatic releases:
 
@@ -63,7 +63,8 @@ Repository setup for automatic releases:
    variable and the `HARPY_RELEASE_APP_PRIVATE_KEY` repository secret.
 3. In the [pub.dev package admin](https://pub.dev/packages/harpy/admin),
    enable GitHub Actions publishing for `moses-team-ru/harpy` with the tag
-   pattern `v{{version}}`.
+   pattern `v{{version}}`. If pub.dev requires a GitHub environment, pass
+   that environment to the publishing workflow and configure it in GitHub.
 
 If publishing fails after a tag is pushed, inspect and rerun that tag's
 **Publish to pub.dev** run. If the tagged code needs changes, prepare a new

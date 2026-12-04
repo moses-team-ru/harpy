@@ -3,12 +3,25 @@ name: Check Harpy
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
 
 permissions:
   contents: read
 
 jobs:
+  minimum-sdk:
+    name: Minimum Dart SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.10.0'
+      - run: dart pub get
+      - run: dart analyze
+
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -23,7 +36,7 @@ jobs:
           node-version: 24
       - run: python3 .github/scripts/check_release.py --check-version
       - run: dart pub get
-      - run: dart analyze
+      - run: dart analyze --fatal-infos
       - run: dart test
       - run: bash .github/scripts/check_examples.sh
       - run: python3 .github/scripts/check_scaffold.py
@@ -42,12 +55,12 @@ jobs:
         id: release
         run: python3 .github/scripts/check_release.py
       - name: Validate the package for publication
-        if: steps.release.outputs.tag != ''
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/') || steps.release.outputs.tag != ''
         run: dart pub publish --dry-run
 
   tag:
     name: Push release tag
-    needs: check
+    needs: [minimum-sdk, check]
     if: needs.check.outputs.tag != ''
     permissions: {}
     runs-on: ubuntu-latest

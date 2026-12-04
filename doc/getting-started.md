@@ -27,6 +27,10 @@ and use a Git checkout with a committed `HEAD`.
 Follow the [terminal workspace guide](workspace.md) for navigation and
 [review a candidate](candidates.md) before applying agent changes.
 
+Use [Integrations](project-integrations.md) to choose skills and MCP servers
+for the project. Run [`/workflow`](workspace.md#develop-in-stages) to list the
+brainstorm, plan, implement, and review stages.
+
 ## Scaffold a backend
 
 ```bash

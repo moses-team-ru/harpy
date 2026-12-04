@@ -38,18 +38,21 @@ The generated project CLI SHALL start the generated application with `serve` and
 - **THEN** the generated `serve` command returns the same status
 
 ### Requirement: Identify interactive startup with the Harpy mark
-When launched without arguments in an interactive terminal, the package CLI SHALL open a full-screen workspace and display the largest version of the supplied Harpy artwork that fits its welcome panel. It SHALL fall back to the wordmark when the artwork is too large and display keyboard help in the footer.
+When launched without arguments in an interactive terminal, the package CLI
+SHALL open a full-screen workspace with a bold Harpy wordmark in its header.
+It SHALL show a compact rendering of the supplied artwork where it fits the
+welcome panel, with a wordmark fallback in smaller panels.
 
 #### Scenario: Start in a wide terminal
 - **WHEN** the terminal can display the expanded workspace layout
-- **THEN** it shows project and file navigation, a central welcome and task composer, a Git or database inspector, and a status footer
+- **THEN** it shows a framed layout with project and file navigation, a central welcome and task composer, a Git or database inspector, and a status footer
 
 #### Scenario: Start in a smaller terminal
-- **WHEN** the original artwork does not fit the welcome panel but a compact version does
+- **WHEN** the welcome panel has room for the compact artwork
 - **THEN** the CLI displays a compact rendering derived from the supplied art
 
 #### Scenario: Start in a narrow terminal
-- **WHEN** neither artwork rendering fits
+- **WHEN** the compact artwork does not fit
 - **THEN** the CLI uses the wordmark and keeps the primary workspace views accessible by keyboard
 
 #### Scenario: Run a command or redirect output

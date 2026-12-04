@@ -45,7 +45,7 @@ dependencies:
   talker: ^5.3.0
 
 dev_dependencies:
-  test: ^1.33.0
+  test: ^1.31.1
   http: ^1.6.0
 
 executables:

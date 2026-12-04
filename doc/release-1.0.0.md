@@ -1,71 +1,48 @@
-# Harpy 1.0.0 release checklist
+# Release Harpy 1.0.0
 
-## Private pilot
+[Documentation](README.md) · [Changelog](../CHANGELOG.md) ·
+[Release pull request](https://github.com/moses-team-ru/harpy/pull/1)
 
-Use a build pinned to a reviewed commit on the release branch. The public
-publish workflow accepts version-shaped tags, including prereleases.
+## What ships
 
-- [x] Implement the local [candidate workflow](../openspec/changes/archive/2026-12-04-add-terminal-workspace/design.md#candidate-workflow-for-the-pilot)
-  and exercise restart, accepted and rejected changes, and a moved destination
-  in the macOS terminal smoke test. The independent ticket probe also passes
-  its known-good and known-bad calibration.
-- [ ] Confirm the Linux bubblewrap path and run the candidate workflow in a
-  disposable ticket project using the pinned release bundle.
-- [ ] Build the CLI bundle with `dart build cli` from the reviewed commit.
-  Record the commit, Dart version, platform, and artifact checksum. Test the
-  bundle with fresh Harpy state and a disposable Git checkout.
-- [ ] Give pilot participants the same ticket, baseline, and acceptance
-  scenarios. Record completion, reviewer interventions, elapsed time, and
-  failures for the Harpy and comparison workflows.
+- A terminal workspace with Markdown chat, project integrations, and staged
+  development from brainstorming through implementation and review.
+- A local board linked to specifications, isolated Git candidates, and
+  verification tied to the reviewed commit.
+- A Shelf-based Dart framework with HTTP routing, database adapters, SQLite
+  migrations, scheduled tasks, and resource scaffolding.
 
-To probe a sealed synthetic ticket candidate, run the independent HTTP checks
-from a trusted Harpy checkout. The script copies the sealed fixture's
-top-level `app.dart` into a disposable directory and reports the commit and
-verdict separately from terminal Checks.
+[Workspace guide](workspace.md) · [Candidate workflow](candidates.md) ·
+[Framework overview](harpy_framework.md)
 
-```sh
-python3 .github/scripts/check_ticket_pilot.py \
-  --trusted-fixture-checkout /path/to/synthetic-ticket-checkout \
-  --candidate FULL_COMMIT_SHA
-```
+## Before merging
 
-## Before merging into `main`
+- [ ] Review the release PR and confirm both GitHub checks pass for its latest
+  revision. The compatibility job runs on Dart 3.10.0. The main check uses
+  stable Dart for analysis, tests, example builds, scaffolding, MCP, a
+  Linux terminal smoke test, and the package dry run.
+- [ ] Inspect the dry-run file list. Confirm it includes the Harpy logo, the
+  declared screenshots, the README, and the bundled skill references.
+- [ ] Confirm the release GitHub App, tag rules, and pub.dev OIDC settings
+  using the [publishing setup](../CONTRIBUTING.md#publishing-a-release).
+  Check that the app can create `v1.0.0` and that pub.dev accepts
+  `moses-team-ru/harpy` with the tag pattern `v{{version}}`.
+- [ ] Review the 1.0.0 changelog and test a candidate from a clean checkout.
+  For user acceptance, use a disposable Git project and a fresh
+  `HARPY_STATE_DIR`. Run planning, implementation, review, and candidate
+  verification.
 
-- [ ] Review the complete release diff for correctness, security, and avoidable
-  complexity. Check candidate workspace isolation, MCP tool permissions,
-  read-only database inspection, and credential handling.
-- [ ] Confirm the release PR passes CI. Verify Dart analysis and tests, project
-  scaffolding, the synthetic ticket harness, the bundled skill, and the
-  terminal workspace smoke test.
-- [ ] Run `pana` on a disposable copy of the release checkout. Review the
-  analysis and dependency findings against the published 0.1.3 score, then
-  run `dart pub publish --dry-run` from a clean checkout and inspect the
-  package contents. The archive should include the screenshots declared in `pubspec.yaml`
-  and the Harpy development skill.
-- [ ] Activate the release candidate from that checkout with
-  `dart pub global activate --source path .` in an isolated pub cache.
-  Create a sample Dart project and walk through opening the workspace,
-  running a board card with a simulated agent, reviewing and verifying
-  the candidate, and applying the checked Git commit. Check keyboard
-  navigation, path completion, preview readability, and status feedback
-  in a narrow terminal.
-- [ ] Verify the pub.dev publisher and GitHub Actions publishing configuration.
-  Set up the verified publisher for `moses-team.ru` if the team controls the
-  domain. Review the release notes and prepare a short demo for the GitHub
-  release and Dart community announcement.
+## Merge and verify publication
 
-Merging into `main` can trigger automatic tagging and publication through
-GitHub Actions. Complete the checks before merging.
+1. Merge the release PR into `main`. After both CI jobs pass, the release
+   GitHub App creates `v1.0.0` at the checked merge revision.
+2. Follow **Publish to pub.dev**. It checks the tag against the version and
+   `main` history, compiles the examples, and calls the official Dart
+   publishing workflow with OIDC.
+3. Confirm [Harpy on pub.dev](https://pub.dev/packages/harpy) lists version
+   1.0.0. Activate that version in a fresh pub cache and run `harpy version`.
+   Check the README and screenshots on the published package page.
 
-## After publication
-
-- [ ] Confirm pub.dev shows 1.0.0, the updated description and topics, the
-  README, and the screenshot gallery. Install the published CLI in a fresh
-  pub cache and repeat the short walkthrough.
-- [ ] Share the demo and record search visibility and downloads after 30 days.
-  The 0.1.3 baseline on December 3, 2026 was 140/160 pub points, 2 likes,
-  and 15 downloads over the previous 30 days.
-
-[Package score](https://pub.dev/packages/harpy/score) ·
-[Verified publishers](https://dart.dev/tools/pub/verified-publishers) ·
-[Pub.dev search ranking](https://pub.dev/help/search#ranking)
+If the tag is present and publishing failed, inspect and rerun that tag's
+workflow after correcting the cause. Prepare a new version if the tagged
+package needs code changes. See the [GitHub Actions history](https://github.com/moses-team-ru/harpy/actions).

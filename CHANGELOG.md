@@ -7,8 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0]
+
 ### Added
 
+- Supplied Harpy artwork for interactive CLI startup, with compact artwork
+  and wordmark fallbacks based on terminal size.
+- A full-screen terminal workspace with project switching, file previews,
+  Git status and diffs, and read-only SQLite and PostgreSQL schema inspection.
+- Mouse navigation, a searchable command palette, local agent selection, and
+  a persistent Kanban board per project.
+- One Project view with clearly separated workspace and file navigation.
+- Local mode and `harpy verify` for running Dart analysis and tests directly.
+- Codex sessions with a separate Git checkout, cancellation, and an activity
+  indicator while waiting for a reply.
+- Persistent workspace settings for the selected agent, registered projects,
+  inspector selection, and database references.
 - Persist agent candidates across terminal sessions, review and check sealed
   Git commits, and explicitly fast-forward clean destinations to a checked
   candidate.
@@ -33,9 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   approved checks, workspace permissions, and revision evidence.
 - Independent HTTP and HTML checks for synthetic ticket candidates, including
   a failing patch that changes the candidate's own test.
+- Project Integrations with per-project controls and descriptions for bundled
+  skills, project skills, and MCP servers.
+- `/workflow` stages for brainstorming, planning specs and tasks, implementation
+  with an iterative critical review, and standalone code review.
 
 ### Changed
 
+- Add a frame on wide terminals and a bold Harpy header.
 - Render Markdown replies in agent chat and link to files and the default browser.
 - Split the README into focused guides and refresh the screenshot gallery with
   the Beacon Desk demo.
@@ -66,23 +85,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apply a configurable five-minute idle timeout and shared error reporting across all development profiles.
 - Keep agent activity visible throughout a turn and group routine command
   progress in a single status row.
-
-## [1.0.0]
-
-### Added
-
-- Supplied Harpy artwork for interactive CLI startup, with compact artwork
-  and wordmark fallbacks based on terminal size.
-- A full-screen terminal workspace with project switching, file previews,
-  Git status and diffs, and read-only SQLite and PostgreSQL schema inspection.
-- Mouse navigation, a searchable command palette, local agent selection, and
-  a persistent Kanban board per project.
-- One Project view with clearly separated workspace and file navigation.
-- Local mode and `harpy verify` for running Dart analysis and tests directly.
-- Codex sessions with a separate Git checkout, cancellation, and an activity
-  indicator while waiting for a reply.
-- Persistent workspace settings for the selected agent, registered projects,
-  inspector selection, and database references.
 
 ## [0.1.4]
 

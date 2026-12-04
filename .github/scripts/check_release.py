@@ -1,4 +1,4 @@
-"""Identify unpublished Harpy versions before pushing a release tag."""
+"""Validate release metadata and identify unpublished Harpy versions."""
 
 import argparse
 import json
@@ -29,9 +29,16 @@ def checked_version():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-version", action="store_true", help="Check local version consistency only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-version", action="store_true", help="Check local version consistency only")
+    mode.add_argument("--check-tag", metavar="TAG", help="Check that a release tag matches the local version")
     args = parser.parse_args()
     version = checked_version()
+    tag = f"v{version}"
+    if args.check_tag is not None:
+        if args.check_tag != tag:
+            raise SystemExit(f"Expected release tag {tag!r}, got {args.check_tag!r}.")
+        return
     if args.check_version:
         return
 
@@ -41,7 +48,6 @@ def main():
         print(f"Harpy {version} is already published.")
         return
 
-    tag = f"v{version}"
     result = subprocess.run(
         ["git", "ls-remote", "--exit-code", "--refs", "origin", f"refs/tags/{tag}"]
     )
