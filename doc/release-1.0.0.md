@@ -17,6 +17,8 @@
 
 ## Before merging
 
+- [x] Confirm Harpy is owned by the verified
+  [moses-team.ru publisher](https://pub.dev/publishers/moses-team.ru/packages).
 - [ ] Review the release PR and confirm both GitHub checks pass for its latest
   revision. The compatibility job runs on Dart 3.10.0. The main check uses
   stable Dart for analysis, tests, example builds, scaffolding, MCP, a
@@ -25,8 +27,9 @@
   declared screenshots, the README, and the bundled skill references.
 - [ ] Confirm the release GitHub App, tag rules, and pub.dev OIDC settings
   using the [publishing setup](../CONTRIBUTING.md#publishing-a-release).
-  Check that the app can create `v1.0.0` and that pub.dev accepts
-  `moses-team-ru/harpy` with the tag pattern `v{{version}}`.
+  Check that the app can create `v1.0.0` and that the package's pub.dev
+  settings allow tag pushes from `moses-team-ru/harpy` with the pattern
+  `v{{version}}`.
 - [ ] Review the 1.0.0 changelog and test a candidate from a clean checkout.
   For user acceptance, use a disposable Git project and a fresh
   `HARPY_STATE_DIR`. Run planning, implementation, review, and candidate

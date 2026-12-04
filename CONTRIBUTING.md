@@ -61,10 +61,13 @@ Repository setup for automatic releases:
    app to create them.
 2. In GitHub Actions settings, set the `HARPY_RELEASE_APP_CLIENT_ID` repository
    variable and the `HARPY_RELEASE_APP_PRIVATE_KEY` repository secret.
-3. In the [pub.dev package admin](https://pub.dev/packages/harpy/admin),
-   enable GitHub Actions publishing for `moses-team-ru/harpy` with the tag
-   pattern `v{{version}}`. If pub.dev requires a GitHub environment, pass
-   that environment to the publishing workflow and configure it in GitHub.
+3. An admin of the [moses-team.ru publisher](https://pub.dev/publishers/moses-team.ru/packages)
+   can manage the package's GitHub Actions settings in
+   [pub.dev package admin](https://pub.dev/packages/harpy/admin). Enable
+   publishing from tag pushes for `moses-team-ru/harpy` with the pattern
+   `v{{version}}`. The workflow uses the package's repository and tag
+   configuration. If pub.dev requires a GitHub environment, pass that
+   environment to the publishing workflow and configure it in GitHub.
 
 If publishing fails after a tag is pushed, inspect and rerun that tag's
 **Publish to pub.dev** run. If the tagged code needs changes, prepare a new
