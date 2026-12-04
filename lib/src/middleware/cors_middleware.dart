@@ -44,21 +44,19 @@ class CorsMiddleware implements Middleware {
   @override
   shelf.Middleware call() =>
       (shelf.Handler innerHandler) => (shelf.Request request) async {
-            // Handle preflight OPTIONS request
-            if (request.method == 'OPTIONS') {
-              return _createCorsResponse();
-            }
+        // Handle preflight OPTIONS request
+        if (request.method == 'OPTIONS') {
+          return _createCorsResponse();
+        }
 
-            // Process the request and add CORS headers to response
-            final response = await innerHandler(request);
-            return _addCorsHeaders(response);
-          };
+        // Process the request and add CORS headers to response
+        final response = await innerHandler(request);
+        return _addCorsHeaders(response);
+      };
 
   /// Create response for preflight OPTIONS request
-  shelf.Response _createCorsResponse() => shelf.Response.ok(
-        '',
-        headers: _getCorsHeaders(),
-      );
+  shelf.Response _createCorsResponse() =>
+      shelf.Response.ok('', headers: _getCorsHeaders());
 
   /// Add CORS headers to existing response
   shelf.Response _addCorsHeaders(shelf.Response response) {
@@ -81,10 +79,12 @@ class CorsMiddleware implements Middleware {
     }
 
     // Set other CORS headers
-    headers[HttpHeaders.accessControlAllowMethodsHeader] =
-        allowedMethods.join(', ');
-    headers[HttpHeaders.accessControlAllowHeadersHeader] =
-        allowedHeaders.join(', ');
+    headers[HttpHeaders.accessControlAllowMethodsHeader] = allowedMethods.join(
+      ', ',
+    );
+    headers[HttpHeaders.accessControlAllowHeadersHeader] = allowedHeaders.join(
+      ', ',
+    );
     headers[HttpHeaders.accessControlMaxAgeHeader] = maxAge.toString();
 
     if (credentials) {
@@ -102,13 +102,11 @@ shelf.Middleware cors({
   List<String>? allowedHeaders,
   bool credentials = false,
   int maxAge = 86400,
-}) =>
-    CorsMiddleware(
-      origin: origin,
-      allowedMethods:
-          allowedMethods ?? ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: allowedHeaders ??
-          ['Origin', 'Content-Type', 'Accept', 'Authorization'],
-      credentials: credentials,
-      maxAge: maxAge,
-    ).call();
+}) => CorsMiddleware(
+  origin: origin,
+  allowedMethods: allowedMethods ?? ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders:
+      allowedHeaders ?? ['Origin', 'Content-Type', 'Accept', 'Authorization'],
+  credentials: credentials,
+  maxAge: maxAge,
+).call();

@@ -17,13 +17,16 @@ class RedisAdapter implements DatabaseConnection {
     final database = config['database'] as int? ?? 0;
     final username = config['username'] as String?;
     final password = config['password'] as String?;
-    final connectTimeout =
-        Duration(seconds: config['connectTimeout'] as int? ?? 30);
-    final queryTimeout =
-        Duration(seconds: config['queryTimeout'] as int? ?? 30);
+    final connectTimeout = Duration(
+      seconds: config['connectTimeout'] as int? ?? 30,
+    );
+    final queryTimeout = Duration(
+      seconds: config['queryTimeout'] as int? ?? 30,
+    );
     if (username != null && password == null) {
       throw const ConnectionException(
-          'Redis requires a password with a username');
+        'Redis requires a password with a username',
+      );
     }
     if (database < 0 ||
         connectTimeout.inMicroseconds <= 0 ||
@@ -65,7 +68,8 @@ class RedisAdapter implements DatabaseConnection {
   Future<void> connect() async {
     if (!_connected) {
       throw const ConnectionException(
-          'Cannot reconnect closed Redis connection. Create a new instance.');
+        'Cannot reconnect closed Redis connection. Create a new instance.',
+      );
     }
   }
 
@@ -117,8 +121,10 @@ class RedisAdapter implements DatabaseConnection {
   };
 
   @override
-  Future<DatabaseResult> execute(String query,
-      [List<Object?>? parameters]) async {
+  Future<DatabaseResult> execute(
+    String query, [
+    List<Object?>? parameters,
+  ]) async {
     final trimmed = query.trim();
     final raw = trimmed.toUpperCase().startsWith('REDIS:')
         ? trimmed.substring(6).trim()
@@ -138,18 +144,19 @@ class RedisAdapter implements DatabaseConnection {
       affectedRows: 0,
       insertId: null,
       rows: [
-        if (reply != null) {'value': reply}
+        if (reply != null) {'value': reply},
       ],
     );
   }
 
   static Object _argument(Object? value) => switch (value) {
-        String() => value,
-        num() => value.toString(),
-        Uint8List() => redis.RedisBulk(value),
-        _ => throw const QueryException(
-            'Redis parameters must be strings, numbers, or byte lists'),
-      };
+    String() => value,
+    num() => value.toString(),
+    Uint8List() => redis.RedisBulk(value),
+    _ => throw const QueryException(
+      'Redis parameters must be strings, numbers, or byte lists',
+    ),
+  };
 
   @override
   Future<DatabaseTransaction?> beginTransaction() async => null;
@@ -167,9 +174,10 @@ class RedisAdapter implements DatabaseConnection {
   Future<Map<String, dynamic>> getDatabaseInfo() async {
     final info = await _send(['INFO', 'server']);
     final version = info is String
-        ? RegExp(r'^redis_version:([^\r\n]+)', multiLine: true)
-            .firstMatch(info)
-            ?.group(1)
+        ? RegExp(
+            r'^redis_version:([^\r\n]+)',
+            multiLine: true,
+          ).firstMatch(info)?.group(1)
         : null;
     return {
       'type': 'redis',

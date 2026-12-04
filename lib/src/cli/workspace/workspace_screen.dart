@@ -663,8 +663,16 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               'a  Attach file',
               'i  Integrations',
             ],
-            _Panel.project => ['↑↓  Select project', 'Enter  Switch project', 'i  Integrations'],
-            _Panel.integrations => ['↑↓  Select integration', 'Space / Enter  Toggle', 'Esc  Return to project'],
+            _Panel.project => [
+              '↑↓  Select project',
+              'Enter  Switch project',
+              'i  Integrations',
+            ],
+            _Panel.integrations => [
+              '↑↓  Select integration',
+              'Space / Enter  Toggle',
+              'Esc  Return to project',
+            ],
             _Panel.agents => ['↑↓  Select profile', 'Enter  Apply profile'],
             _Panel.board when _project.cardEditor != null => [
               if (_project.cardEditor?.field == _CardField.spec)
@@ -1719,7 +1727,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               width,
               speaker: _previewCell(label, '$tone$_bold'),
               link: (target) {
-                final link = _chatLink(target, message.directory ?? project.root);
+                final link = _chatLink(
+                  target,
+                  message.directory ?? project.root,
+                );
                 if (link == null) return null;
                 final number = links[link];
                 if (number == null) return null;
@@ -1768,7 +1779,12 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           ? ''
           : ' · ${project.conversationScroll} lines below';
       content
-        ..add(_title('AGENT CHAT${links.isEmpty ? '' : ' · /links'}$scrollLabel', _Panel.composer))
+        ..add(
+          _title(
+            'AGENT CHAT${links.isEmpty ? '' : ' · /links'}$scrollLabel',
+            _Panel.composer,
+          ),
+        )
         ..addAll(lines.sublist(max(0, end - room), end));
       if (project.agentRunning) {
         const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -1802,7 +1818,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           _Panel.composer,
         ),
       );
-      final art = startupMark(columns: min(width, 44), rows: min(bodyHeight, 17));
+      final art = startupMark(
+        columns: min(width, 44),
+        rows: min(bodyHeight, 17),
+      );
       if (art != 'HARPY') {
         final lines = art.split('\n');
         final artWidth = lines.map((line) => line.length).reduce(max);

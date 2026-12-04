@@ -237,7 +237,10 @@ Future<_ResolvedSpec> _resolveHarpySpec(
 }
 
 bool _covers(
-    Object? entries, String check, (String, String, String) reference) {
+  Object? entries,
+  String check,
+  (String, String, String) reference,
+) {
   if (entries is! List<Object?> || entries.isEmpty) {
     throw HarpySpecException('invalid_check', check);
   }
@@ -254,7 +257,10 @@ bool _covers(
 }
 
 (String, String, String) _reference(
-    Map<String, Object?> record, String change, String name) {
+  Map<String, Object?> record,
+  String change,
+  String name,
+) {
   final capability = _id(record['capability'], '$name.capability');
   final requirement = _heading(record['requirement'], '$name.requirement');
   final scenario = _heading(record['scenario'], '$name.scenario');
@@ -265,8 +271,11 @@ bool _covers(
   );
 }
 
-void _checkCoverage(Map<String, Object?> registry, String change,
-    Set<(String, String, String)> selected) {
+void _checkCoverage(
+  Map<String, Object?> registry,
+  String change,
+  Set<(String, String, String)> selected,
+) {
   if (!registry.containsKey('required')) return;
   final requiredByChange = registry['required'];
   if (requiredByChange is! Map<String, Object?>) {

@@ -22,7 +22,8 @@ class MySQLAdapter implements DatabaseConnection {
         onBadCertificate: (_) => false,
       );
       await connection.connect(
-          timeoutMs: (config['timeout'] as int? ?? 30) * 1000);
+        timeoutMs: (config['timeout'] as int? ?? 30) * 1000,
+      );
       return MySQLAdapter._(config, connection);
     } on Object {
       throw const ConnectionException('Could not connect to MySQL');
@@ -43,7 +44,8 @@ class MySQLAdapter implements DatabaseConnection {
   Future<void> connect() async {
     if (!isConnected) {
       throw const ConnectionException(
-          'Cannot reconnect closed MySQL connection. Create a new instance.');
+        'Cannot reconnect closed MySQL connection. Create a new instance.',
+      );
     }
   }
 
@@ -70,7 +72,9 @@ class MySQLAdapter implements DatabaseConnection {
   }
 
   Future<DatabaseResult> _execute(
-      String query, List<Object?>? parameters) async {
+    String query,
+    List<Object?>? parameters,
+  ) async {
     if (!isConnected) {
       throw const ConnectionException('Database connection is not active');
     }
@@ -92,13 +96,15 @@ class MySQLAdapter implements DatabaseConnection {
         insertId: id == BigInt.zero
             ? null
             : id.isValidInt
-                ? id.toInt()
-                : id,
+            ? id.toInt()
+            : id,
         rows: [for (final row in result.rows) row.typedAssoc()],
       );
     } on MySQLServerException catch (error) {
-      throw QueryException('MySQL rejected the query',
-          code: error.errorCode.toString());
+      throw QueryException(
+        'MySQL rejected the query',
+        code: error.errorCode.toString(),
+      );
     } on Object {
       throw const QueryException('MySQL query failed');
     }

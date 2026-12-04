@@ -26,41 +26,45 @@ class AuthMiddleware implements Middleware {
 
   /// Basic Auth validator. Basic credentials require an explicit validator.
   final FutureOr<bool> Function(String username, String password)?
-      basicValidator;
+  basicValidator;
 
   @override
   shelf.Middleware call() =>
       (shelf.Handler innerHandler) => (shelf.Request request) async {
-            if (_shouldExcludePath(request.requestedUri.path)) {
-              return innerHandler(request);
-            }
+        if (_shouldExcludePath(request.requestedUri.path)) {
+          return innerHandler(request);
+        }
 
-            final authorization = request.headers['authorization'];
-            if (authorization == null) return _unauthorizedResponse();
+        final authorization = request.headers['authorization'];
+        if (authorization == null) return _unauthorizedResponse();
 
-            Map<String, Object>? credentials;
-            try {
-              credentials = await _authenticate(authorization);
-            } on Object catch (_) {
-              // Credential data and validator exceptions are not safe to log or return.
-              return _unauthorizedResponse();
-            }
-            if (credentials == null) return _unauthorizedResponse();
+        Map<String, Object>? credentials;
+        try {
+          credentials = await _authenticate(authorization);
+        } on Object catch (_) {
+          // Credential data and validator exceptions are not safe to log or return.
+          return _unauthorizedResponse();
+        }
+        if (credentials == null) return _unauthorizedResponse();
 
-            return innerHandler(request.change(context: {
+        return innerHandler(
+          request.change(
+            context: {
               ...request.context,
               ...credentials,
               'authenticated': true,
-            }));
-          };
+            },
+          ),
+        );
+      };
 
   bool _shouldExcludePath(String path) => excludePaths.any((excludePath) {
-        if (excludePath.endsWith('*')) {
-          final prefix = excludePath.substring(0, excludePath.length - 1);
-          return path.startsWith(prefix);
-        }
-        return path == excludePath;
-      });
+    if (excludePath.endsWith('*')) {
+      final prefix = excludePath.substring(0, excludePath.length - 1);
+      return path.startsWith(prefix);
+    }
+    return path == excludePath;
+  });
 
   Future<Map<String, Object>?> _authenticate(String authorization) async {
     final separator = authorization.indexOf(' ');
@@ -97,8 +101,10 @@ class AuthMiddleware implements Middleware {
     final parts = token.split('.');
     if (secret == null || secret.isEmpty || parts.length != 3) return false;
     final [header, payload, signature] = parts;
-    final digest = Hmac(sha256, utf8.encode(secret))
-        .convert(utf8.encode('$header.$payload'));
+    final digest = Hmac(
+      sha256,
+      utf8.encode(secret),
+    ).convert(utf8.encode('$header.$payload'));
     final expected = base64Url.encode(digest.bytes).replaceAll('=', '');
     if (signature.length != expected.length) return false;
 
@@ -128,18 +134,18 @@ class AuthMiddleware implements Middleware {
   }
 
   shelf.Response _unauthorizedResponse() => shelf.Response.unauthorized(
-        '{"error":"Unauthorized","message":"Authentication failed"}',
-        headers: {
-          'content-type': 'application/json',
-          'www-authenticate': [
-            if (basicValidator != null) 'Basic realm="Harpy"',
-            if (customValidator != null ||
-                jwtSecret != null ||
-                basicValidator == null)
-              'Bearer',
-          ].join(', '),
-        },
-      );
+    '{"error":"Unauthorized","message":"Authentication failed"}',
+    headers: {
+      'content-type': 'application/json',
+      'www-authenticate': [
+        if (basicValidator != null) 'Basic realm="Harpy"',
+        if (customValidator != null ||
+            jwtSecret != null ||
+            basicValidator == null)
+          'Bearer',
+      ].join(', '),
+    },
+  );
 }
 
 /// Creates a Shelf middleware for HTTP credential validation.
@@ -148,10 +154,9 @@ shelf.Middleware auth({
   List<String> excludePaths = const [],
   FutureOr<bool> Function(String token)? customValidator,
   FutureOr<bool> Function(String username, String password)? basicValidator,
-}) =>
-    AuthMiddleware(
-      jwtSecret: jwtSecret,
-      excludePaths: excludePaths,
-      customValidator: customValidator,
-      basicValidator: basicValidator,
-    ).call();
+}) => AuthMiddleware(
+  jwtSecret: jwtSecret,
+  excludePaths: excludePaths,
+  customValidator: customValidator,
+  basicValidator: basicValidator,
+).call();

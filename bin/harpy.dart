@@ -23,10 +23,9 @@ const String version = 'Harpy CLI v$packageVersion';
 const String frameworkVersion = 'Harpy Framework v$packageVersion';
 
 final Talker talker = Talker(
-  settings: TalkerSettings(titles: {
-    TalkerKey.info: version,
-    TalkerKey.verbose: version,
-  }),
+  settings: TalkerSettings(
+    titles: {TalkerKey.info: version, TalkerKey.verbose: version},
+  ),
 );
 
 void main(List<String> arguments) async {
@@ -35,15 +34,18 @@ void main(List<String> arguments) async {
         stdout.hasTerminal &&
         Platform.environment['TERM'] != 'dumb') {
       await runTerminalWorkspace(
-          root: Directory.current.path, version: packageVersion);
+        root: Directory.current.path,
+        version: packageVersion,
+      );
     } else {
       printUsage();
     }
     return;
   }
 
-  final String? command =
-      arguments.elementAtOrNull(0); // Safe because we checked isEmpty above
+  final String? command = arguments.elementAtOrNull(
+    0,
+  ); // Safe because we checked isEmpty above
 
   switch (command) {
     case 'create':
@@ -83,17 +85,19 @@ void main(List<String> arguments) async {
       }
       final passed = localChecksPassed(checks);
       if (arguments.length == 2) {
-        stdout.writeln(jsonEncode({
-          'passed': passed,
-          'checks': [
-            for (final check in checks)
-              {
-                'command': check.command,
-                'exitCode': check.exitCode,
-                'output': check.output,
-              },
-          ],
-        }));
+        stdout.writeln(
+          jsonEncode({
+            'passed': passed,
+            'checks': [
+              for (final check in checks)
+                {
+                  'command': check.command,
+                  'exitCode': check.exitCode,
+                  'output': check.output,
+                },
+            ],
+          }),
+        );
       } else {
         stdout.writeln(formatLocalChecks(checks));
       }
@@ -185,10 +189,12 @@ void main(List<String> arguments) async {
         );
         stdout.writeln(jsonEncode(plan));
       } on HarpySpecException catch (error) {
-        stdout.writeln(jsonEncode({
-          'version': 1,
-          'error': {'code': error.code, 'subject': error.subject},
-        }));
+        stdout.writeln(
+          jsonEncode({
+            'version': 1,
+            'error': {'code': error.code, 'subject': error.subject},
+          }),
+        );
         exitCode = 1;
       }
       break;
@@ -285,7 +291,8 @@ Future<void> createProject(List<String> args) async {
   await projectDir.create();
 
   // Create pubspec.yaml
-  final String pubspecContent = '''
+  final String pubspecContent =
+      '''
 name: $projectName
 description: A Harpy backend application
 version: 1.0.0
@@ -305,14 +312,16 @@ dev_dependencies:
   await File('$projectName/pubspec.yaml').writeAsString(pubspecContent);
 
   final routes = {
-    '/': '''
+    '/':
+        '''
 {
       'message': 'Welcome to $projectName!',
       'timestamp': DateTime.now().toIso8601String(),
     }''',
     '/health': "{'status': 'healthy'}",
   };
-  final String mainContent = '''
+  final String mainContent =
+      '''
 import 'package:harpy/harpy.dart';
 
 void main() async {
@@ -336,8 +345,9 @@ ${routes.entries.map((route) => '''
 
   await File('$projectName/lib/main.dart').create(recursive: true);
   await File('$projectName/lib/main.dart').writeAsString(mainContent);
-  await File('$projectName/$harpyProjectManifest')
-      .writeAsString('${scaffoldProjectManifest(routes.keys)}\n');
+  await File(
+    '$projectName/$harpyProjectManifest',
+  ).writeAsString('${scaffoldProjectManifest(routes.keys)}\n');
 
   // Create CLI utility for project management using generator
   final ProjectCliGenerator cliGenerator = ProjectCliGenerator(
@@ -350,7 +360,8 @@ ${routes.entries.map((route) => '''
   await File('$projectName/bin/$projectName.dart').writeAsString(cliContent);
 
   // Create README.md
-  final String readmeContent = '''
+  final String readmeContent =
+      '''
 # $projectName
 
 A Harpy backend application.
@@ -451,24 +462,26 @@ build/
 
   talker
     ..info('✅ Project $projectName created successfully!')
-    ..verbose('📁 Project structure:'
-        '   $projectName/'
-        '     ├── bin/'
-        '     │   └── $projectName.dart    # CLI management tool'
-        '     ├── lib/'
-        '     │   └── main.dart            # Main application'
-        '     ├── pubspec.yaml'
-        '     └── README.md'
-        ' '
-        '🚀 Next steps:'
-        '  cd $projectName'
-        '  dart pub get'
-        '  dart run bin/$projectName.dart serve'
-        ' '
-        '💡 Available CLI commands:'
-        '  dart run bin/$projectName.dart serve    # Start the server'
-        '  dart run bin/$projectName.dart task help  # Manage tasks'
-        '  dart run bin/$projectName.dart help     # Show help'
-        ' '
-        'Your API will be available at http://localhost:3000');
+    ..verbose(
+      '📁 Project structure:'
+      '   $projectName/'
+      '     ├── bin/'
+      '     │   └── $projectName.dart    # CLI management tool'
+      '     ├── lib/'
+      '     │   └── main.dart            # Main application'
+      '     ├── pubspec.yaml'
+      '     └── README.md'
+      ' '
+      '🚀 Next steps:'
+      '  cd $projectName'
+      '  dart pub get'
+      '  dart run bin/$projectName.dart serve'
+      ' '
+      '💡 Available CLI commands:'
+      '  dart run bin/$projectName.dart serve    # Start the server'
+      '  dart run bin/$projectName.dart task help  # Manage tasks'
+      '  dart run bin/$projectName.dart help     # Show help'
+      ' '
+      'Your API will be available at http://localhost:3000',
+    );
 }

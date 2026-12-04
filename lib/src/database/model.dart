@@ -54,7 +54,7 @@ abstract class Model {
   /// Get primary key value(s) as a normalized format
   ///
   /// For single primary key: returns the value directly
-  /// For composite keys: returns Map<String, Object?> with column -> value pairs
+  /// For composite keys: returns a `Map<String, Object?>` from columns to values.
   /// Returns null if any part of the primary key is null
   Object? getPrimaryKeyValue() {
     if (primaryKeys.isEmpty) {
@@ -85,7 +85,7 @@ abstract class Model {
   /// Set primary key value(s) from various formats
   ///
   /// For single primary key: accepts any Object?
-  /// For composite keys: accepts Map<String, Object?> with column -> value pairs
+  /// For composite keys: accepts a `Map<String, Object?>` from columns to values.
   void setPrimaryKeyValue(Object? value) {
     if (primaryKeys.isEmpty) {
       throw StateError('No primary keys defined for model');

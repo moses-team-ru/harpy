@@ -1,7 +1,7 @@
 /// Generator for project-specific CLI tools
 ///
 /// This class generates the CLI utility that will be placed in
-/// bin/<project_name>.dart of each created Harpy project.
+/// `bin/<project_name>.dart` of each created Harpy project.
 class ProjectCliGenerator {
   /// Creates a new CLI generator
   const ProjectCliGenerator({

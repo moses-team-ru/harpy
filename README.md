@@ -10,7 +10,7 @@ terminal. Build JSON APIs with the included Shelf-based Dart framework.
 [![pub.dev package](https://img.shields.io/pub/v/harpy.svg)](https://pub.dev/packages/harpy)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![Harpy chat showing a formatted agent response, a source-file link, and a web link in the Beacon Desk demo](assets/screenshots/workspace.webp)
+![Harpy agent chat after the implementation stage, with a source-file link and a browser link](assets/screenshots/workspace.webp)
 
 ## Quick start
 
@@ -22,9 +22,8 @@ cd path/to/project
 harpy
 ```
 
-Run `dart run bin/harpy.dart` from this repository after `dart pub get` to try
-the workspace pictured here. The screenshots use the fictional Beacon Desk
-project and a simulated agent reply.
+To try the workspace from this repository, run `dart pub get` followed by
+`dart run bin/harpy.dart`.
 
 ## Terminal workspace
 
@@ -32,14 +31,17 @@ project and a simulated agent reply.
   and web links. Use `/links` for keyboard access.
 - Review an agent's changes as a Git candidate. Verify the exact reviewed
   commit in an isolated checkout before applying it.
-- Use `/workflow` to brainstorm, draft a spec and tasks, implement, or review.
-  Open **Integrations** to choose the skills and MCP servers for the project.
 - Link specifications to Kanban cards, preview files and diffs, and inspect
   databases with read-only queries.
 
+Open **Integrations** next to **Project** to choose bundled Harpy skills,
+project skills, and MCP servers. Use `/workflow` to see the four development
+stages. Brainstorm an approach, plan the spec and tasks, implement with an
+iterative review, or review the current change. Stages continue in the same
+candidate checkout.
+
 [Workspace guide](doc/workspace.md) · [Development stages](doc/workspace.md#develop-in-stages) ·
-[Project integrations](doc/project-integrations.md) · [Candidate workflow](doc/candidates.md) ·
-[Screenshot gallery](doc/workspace-gallery.md)
+[Integrations](doc/project-integrations.md) · [Screenshot gallery](doc/workspace-gallery.md)
 
 ## Build a Dart API
 

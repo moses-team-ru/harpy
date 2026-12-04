@@ -88,8 +88,8 @@ extension _WorkspaceIntegrationPanel on _TerminalWorkspace {
     if (available == 0) return header;
 
     final columns = width >= 66;
-    final nameWidth = columns ? (width ~/ 3).clamp(21, 34) : width;
-    final descriptionWidth = max(1, width - (columns ? nameWidth + 1 : 6));
+    final nameWidth = columns ? (width ~/ 3).clamp(28, 34) : width;
+    final descriptionWidth = max(1, width - (columns ? nameWidth : 6));
     final rows = <_Line>[];
     final itemStarts = <int>[];
     String? section;
@@ -131,8 +131,9 @@ extension _WorkspaceIntegrationPanel on _TerminalWorkspace {
           (
             text: item.name,
             tone: '$highlight$_bold',
-            width: max(0, nameWidth - 6),
+            width: max(0, nameWidth - (columns ? 8 : 6)),
           ),
+          if (columns) (text: '  ', tone: highlight, width: 2),
           if (columns)
             (
               text: wrapped.first,

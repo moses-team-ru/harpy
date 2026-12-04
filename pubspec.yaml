@@ -15,8 +15,12 @@ topics:
   - mcp
 
 screenshots:
-  - description: Harpy Markdown chat with clickable source and browser links in the Beacon Desk demo.
+  - description: Harpy agent chat after implementation with Markdown, a source-file link, and a browser link.
     path: assets/screenshots/workspace.webp
+  - description: The planning stage drafts a ticket filter specification and an ordered list of implementation tasks.
+    path: assets/screenshots/workflow.webp
+  - description: Project Integrations with per-project controls and descriptions for Harpy skills, custom skills, and MCP servers.
+    path: assets/screenshots/integrations.webp
   - description: Project task board with a ticket-filter card linked to its acceptance criteria.
     path: assets/screenshots/board.webp
   - description: Formatted Markdown specification beside the Git change list.

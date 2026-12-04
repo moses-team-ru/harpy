@@ -36,6 +36,7 @@ jobs:
           node-version: 24
       - run: python3 .github/scripts/check_release.py --check-version
       - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed bin lib
       - run: dart analyze --fatal-infos
       - run: dart test
       - run: bash .github/scripts/check_examples.sh

@@ -52,7 +52,8 @@ class HarpyServer {
 
     final protocol = securityContext != null ? 'https' : 'http';
     _talker.info(
-        '🚀 Harpy server listening on $protocol://$host:${_server!.port}');
+      '🚀 Harpy server listening on $protocol://$host:${_server!.port}',
+    );
   }
 
   /// Stop the server
@@ -66,12 +67,12 @@ class HarpyServer {
 
   /// Get server information
   Map<String, dynamic> get info => {
-        'host': host,
-        'port': port,
-        'secure': securityContext != null,
-        'running': _server != null,
-        'shared': shared,
-      };
+    'host': host,
+    'port': port,
+    'secure': securityContext != null,
+    'running': _server != null,
+    'shared': shared,
+  };
 
   /// Check if server is running
   bool get isRunning => _server != null;

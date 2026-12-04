@@ -82,8 +82,9 @@ class MigrationManager {
   }
 
   Future<Set<String>> _readExecutedMigrations() async {
-    final result =
-        await connection.execute('SELECT version FROM $_migrationsTable');
+    final result = await connection.execute(
+      'SELECT version FROM $_migrationsTable',
+    );
     return result.rows.map((row) => row['version'] as String).toSet();
   }
 
@@ -104,7 +105,8 @@ class MigrationManager {
         await transaction?.rollback();
       } on Object catch (error) {
         _talker.error(
-            'Failed to roll back migration ${migration.version}: $error');
+          'Failed to roll back migration ${migration.version}: $error',
+        );
       }
       rethrow;
     }
@@ -207,10 +209,12 @@ class MigrationManager {
     final Set<String> executed = await getExecutedMigrations();
 
     return _migrations
-        .map((Migration migration) => MigrationStatus(
-              migration: migration,
-              isExecuted: executed.contains(migration.version),
-            ))
+        .map(
+          (Migration migration) => MigrationStatus(
+            migration: migration,
+            isExecuted: executed.contains(migration.version),
+          ),
+        )
         .toList();
   }
 
@@ -301,8 +305,7 @@ class SchemaBuilder {
     String tableName,
     String columnName,
     String definition,
-  ) =>
-      execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
+  ) => execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
 
   /// Drop a column
   Future<void> dropColumn(String tableName, String columnName) =>
@@ -400,8 +403,9 @@ class TableBuilder {
     bool useCurrentAsDefault = false,
   }) {
     final String nullablePart = nullable ? '' : ' NOT NULL';
-    final String defaultPart =
-        useCurrentAsDefault ? ' DEFAULT CURRENT_TIMESTAMP' : '';
+    final String defaultPart = useCurrentAsDefault
+        ? ' DEFAULT CURRENT_TIMESTAMP'
+        : '';
     _columns.add('$columnName TIMESTAMP$nullablePart$defaultPart');
   }
 

@@ -35,7 +35,8 @@ class MongoDBAdapter implements DatabaseConnection {
     final password = config['password'] as String?;
     if ((username == null) != (password == null)) {
       throw const ConnectionException(
-          'MongoDB requires both username and password');
+        'MongoDB requires both username and password',
+      );
     }
     final auth = username == null
         ? ''
@@ -90,17 +91,20 @@ class MongoDBAdapter implements DatabaseConnection {
         case ['SELECT', '*', 'FROM', _, 'WHERE', '?'] when args.length == 1:
           return await _find(parts[3], _document(args.first));
         case ['INSERT', 'INTO', _, 'VALUES', '(?)'] when args.length == 1:
-          final result =
-              await _db.collection(parts[2]).insertOne(_document(args.first));
+          final result = await _db
+              .collection(parts[2])
+              .insertOne(_document(args.first));
           return _writeResult(result, affected: 1, insertId: result.id);
         case ['UPDATE', _, 'SET', '?', 'WHERE', '?'] when args.length == 2:
-          final result = await _db
-              .collection(parts[1])
-              .updateMany(_document(args[1]), {r'$set': _document(args.first)});
+          final result = await _db.collection(parts[1]).updateMany(
+            _document(args[1]),
+            {r'$set': _document(args.first)},
+          );
           return _writeResult(result, affected: result.nModified);
         case ['DELETE', 'FROM', _, 'WHERE', '?'] when args.length == 1:
-          final result =
-              await _db.collection(parts[2]).deleteMany(_document(args.first));
+          final result = await _db
+              .collection(parts[2])
+              .deleteMany(_document(args.first));
           return _writeResult(result, affected: result.nRemoved);
         default:
           throw const QueryException('Unsupported MongoDB query syntax');
@@ -109,28 +113,35 @@ class MongoDBAdapter implements DatabaseConnection {
       rethrow;
     } on Object catch (_, stackTrace) {
       Error.throwWithStackTrace(
-          const QueryException('MongoDB query failed'), stackTrace);
+        const QueryException('MongoDB query failed'),
+        stackTrace,
+      );
     }
   }
 
   Future<DatabaseResult> _find(
-          String collection, Map<String, Object?> filter) async =>
-      MongoDBResult(
-        affectedRows: 0,
-        insertId: null,
-        rows: await _db.collection(collection).find(filter).toList(),
-      );
+    String collection,
+    Map<String, Object?> filter,
+  ) async => MongoDBResult(
+    affectedRows: 0,
+    insertId: null,
+    rows: await _db.collection(collection).find(filter).toList(),
+  );
 
   static Map<String, Object?> _document(Object? value) {
     if (value is Map<String, Object?> && value.isNotEmpty) {
       return Map.of(value);
     }
     throw const QueryException(
-        'MongoDB requires a nonempty document parameter');
+      'MongoDB requires a nonempty document parameter',
+    );
   }
 
-  static DatabaseResult _writeResult(mongo.WriteResult result,
-      {required int affected, Object? insertId}) {
+  static DatabaseResult _writeResult(
+    mongo.WriteResult result, {
+    required int affected,
+    Object? insertId,
+  }) {
     if (!result.isSuccess) throw const QueryException('MongoDB write failed');
     return MongoDBResult(affectedRows: affected, insertId: insertId, rows: []);
   }

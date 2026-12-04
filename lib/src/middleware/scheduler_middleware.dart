@@ -35,12 +35,12 @@ class SchedulerMiddleware {
   /// request is processed.
   shelf.Middleware middleware() =>
       (shelf.Handler innerHandler) => (shelf.Request request) {
-            // Initialize scheduler on first request
-            if (!_isInitialized) {
-              _initialize();
-            }
-            return innerHandler(request);
-          };
+        // Initialize scheduler on first request
+        if (!_isInitialized) {
+          _initialize();
+        }
+        return innerHandler(request);
+      };
 
   /// Initialize the scheduler and start all registered tasks
   void _initialize() {
@@ -97,18 +97,19 @@ class SchedulerMiddleware {
       });
       _tasks.add(task);
     } else if (task.isInstant) {
-      _talker.info(
-        '🚀 Running instant task: ${task.runtimeType} immediately',
-      );
+      _talker.info('🚀 Running instant task: ${task.runtimeType} immediately');
       _tasks.add(task);
-      task.run().then((_) {
-        task.finalize();
-        _talker.info('✅ Instant task: ${task.runtimeType} completed');
-      }).catchError((Object error) {
-        _talker.error(
-          'Error running instant task (${task.runtimeType}): $error',
-        );
-      });
+      task
+          .run()
+          .then((_) {
+            task.finalize();
+            _talker.info('✅ Instant task: ${task.runtimeType} completed');
+          })
+          .catchError((Object error) {
+            _talker.error(
+              'Error running instant task (${task.runtimeType}): $error',
+            );
+          });
     } else {
       _talker.warning(
         '✖️ Task: ${task.runtimeType} is neither periodic nor scheduled, skipping',

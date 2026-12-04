@@ -120,8 +120,7 @@ class ModelRegistry {
   /// ```
   static List<T> fromJsonList<T extends Model>(
     List<Map<String, Object?>> jsonList,
-  ) =>
-      jsonList.map((json) => fromJson<T>(json)).toList();
+  ) => jsonList.map((json) => fromJson<T>(json)).toList();
 }
 
 /// Exception thrown when trying to create an unregistered model

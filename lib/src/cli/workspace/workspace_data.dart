@@ -70,7 +70,9 @@ List<WorkspaceFile> workspaceFiles(String root, String directory) {
 List<WorkspaceFile> findWorkspaceFiles(String root, String query) {
   final term = query.toLowerCase();
   return _scanWorkspaceFiles(
-      root, (entry) => entry.path.toLowerCase().contains(term));
+    root,
+    (entry) => entry.path.toLowerCase().contains(term),
+  );
 }
 
 List<WorkspaceFile> _scanWorkspaceFiles(
@@ -93,14 +95,16 @@ List<WorkspaceFile> _scanWorkspaceFiles(
 
 /// Discovers local SQLite files without reading records.
 List<WorkspaceFile> workspaceDatabases(String root) => _scanWorkspaceFiles(
-      root,
-      (entry) => !entry.directory && isWorkspaceSqliteFile(entry.path),
-    );
+  root,
+  (entry) => !entry.directory && isWorkspaceSqliteFile(entry.path),
+);
 
 /// Whether the workspace treats this filename as a SQLite database.
-bool isWorkspaceSqliteFile(String filename) =>
-    const {'.sqlite', '.sqlite3', '.db'}
-        .contains(path.extension(filename).toLowerCase());
+bool isWorkspaceSqliteFile(String filename) => const {
+  '.sqlite',
+  '.sqlite3',
+  '.db',
+}.contains(path.extension(filename).toLowerCase());
 
 bool _restricted(String name) {
   final lower = name.toLowerCase();
@@ -114,7 +118,9 @@ bool _restricted(String name) {
       lower.endsWith('.p12');
 }
 
-bool _restrictedPath(String relative) => path.split(relative).any(
+bool _restrictedPath(String relative) => path
+    .split(relative)
+    .any(
       (segment) =>
           _restricted(segment) || _excludedDirectories.contains(segment),
     );
@@ -146,8 +152,12 @@ String? workspaceSpecPath(String root, String filename) {
 }
 
 /// Returns a bounded text preview for a file inside the workspace.
-String workspaceFilePreview(String root, String relative,
-    {bool numbered = true, int startLine = 1}) {
+String workspaceFilePreview(
+  String root,
+  String relative, {
+  bool numbered = true,
+  int startLine = 1,
+}) {
   final candidate = workspaceFilePath(root, relative);
   if (candidate == null) return 'File is unavailable for preview.';
   try {
@@ -207,7 +217,7 @@ Future<WorkspaceGit> workspaceGit(String root) async {
     return (
       branch: 'No Git status',
       changes: <WorkspaceChange>[],
-      available: false
+      available: false,
     );
   }
 

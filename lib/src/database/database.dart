@@ -111,12 +111,12 @@ class SqliteDatabaseAdapter implements DatabaseAdapter {
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -159,8 +159,7 @@ class _DeferredConnection implements DatabaseConnection {
   Future<DatabaseResult> execute(
     String query, [
     List<Object?>? parameters,
-  ]) async =>
-      (await _resolve()).execute(query, parameters);
+  ]) async => (await _resolve()).execute(query, parameters);
 
   @override
   Future<DatabaseTransaction?> beginTransaction() async =>
@@ -188,14 +187,14 @@ class PostgreSQLAdapter implements DatabaseAdapter {
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.geoSpatial,
-        DatabaseFeature.replication,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.geoSpatial,
+    DatabaseFeature.replication,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -218,13 +217,13 @@ class MySQLAdapter implements DatabaseAdapter {
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.replication,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.replication,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -247,14 +246,14 @@ class MongoDBAdapter implements DatabaseAdapter {
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.geoSpatial,
-        DatabaseFeature.aggregation,
-        DatabaseFeature.replication,
-        DatabaseFeature.sharding,
-      };
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.geoSpatial,
+    DatabaseFeature.aggregation,
+    DatabaseFeature.replication,
+    DatabaseFeature.sharding,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>

@@ -18,16 +18,16 @@ abstract class Task {
 
   /// Instant task constructor
   Task.instant({required String id, Map<String, dynamic>? params})
-      : this._(id: id, params: params);
+    : this._(id: id, params: params);
 
   /// Private constructor to enforce the use of named constructors
   Task._({required this.id, this.interval, this.scheduled, this.params})
-      : assert(
-          (interval != null && scheduled == null) ||
-              (scheduled != null && interval == null) ||
-              (interval == null && scheduled == null),
-          'Task must be either periodic or scheduled, not both',
-        );
+    : assert(
+        (interval != null && scheduled == null) ||
+            (scheduled != null && interval == null) ||
+            (interval == null && scheduled == null),
+        'Task must be either periodic or scheduled, not both',
+      );
 
   /// Unique identifier for the task
   final String id;

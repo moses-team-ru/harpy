@@ -246,7 +246,8 @@ class BelongsToMany<T extends Model> extends Relationships<T> {
     final conn = _getConnection(parent);
     final instance = ModelRegistry.create<T>();
 
-    String sql = '''
+    String sql =
+        '''
       SELECT ${instance.tableName}.* 
       FROM ${instance.tableName}
       INNER JOIN $pivotTable ON ${instance.tableName}.$foreignKey = $pivotTable.$relatedPivotKey
@@ -300,7 +301,8 @@ class BelongsToMany<T extends Model> extends Relationships<T> {
     }
 
     final placeholders = List.filled(values.length, '?').join(', ');
-    final sql = '''
+    final sql =
+        '''
       INSERT INTO $pivotTable (${columns.join(', ')})
       VALUES ($placeholders)
     ''';
@@ -326,7 +328,8 @@ class BelongsToMany<T extends Model> extends Relationships<T> {
 
     final conn = _getConnection(parent);
 
-    final sql = '''
+    final sql =
+        '''
       DELETE FROM $pivotTable 
       WHERE $foreignPivotKey = ? AND $relatedPivotKey = ?
     ''';

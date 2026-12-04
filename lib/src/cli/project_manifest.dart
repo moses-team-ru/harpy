@@ -19,7 +19,9 @@ String scaffoldProjectManifest(Iterable<String> getRoutes) =>
 
 /// Reads bounded route and migration declarations without loading app code.
 Map<String, Object> inspectProjectDeclarations(
-    String root, List<String> diagnostics) {
+  String root,
+  List<String> diagnostics,
+) {
   final manifest = _readManifest(root, diagnostics);
   return {
     'routes': _describe(
@@ -47,7 +49,7 @@ const _httpMethods = {
   'PATCH',
   'DELETE',
   'HEAD',
-  'OPTIONS'
+  'OPTIONS',
 };
 
 Map<String, Object?>? _readManifest(String root, List<String> diagnostics) {
@@ -100,13 +102,16 @@ Map<String, Object> _describe(
     'source': harpyProjectManifest,
     'entries': [
       for (final entry in entries)
-        if (read(entry) case final item?) item
+        if (read(entry) case final item?) item,
     ],
   };
 }
 
 Map<String, String>? _routeDeclaration(
-    String root, Object? entry, List<String> diagnostics) {
+  String root,
+  Object? entry,
+  List<String> diagnostics,
+) {
   if (entry
       case {
         'method': final String method,
@@ -127,7 +132,10 @@ Map<String, String>? _routeDeclaration(
 }
 
 String? _migrationDeclaration(
-    String root, Object? entry, List<String> diagnostics) {
+  String root,
+  Object? entry,
+  List<String> diagnostics,
+) {
   if (entry is String && _declaredPath(entry, {'.dart', '.sql'})) {
     if (_isWorkspaceFile(root, entry)) return entry;
     diagnostics.add('migration_source_unavailable');

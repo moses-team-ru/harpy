@@ -76,8 +76,9 @@ class SqliteAdapter implements DatabaseConnection {
       // Handle different types of queries
       if (query.trim().toUpperCase().startsWith('SELECT')) {
         final ResultSet resultSet = _database.select(query, params);
-        final List<Map<String, dynamic>> rows =
-            resultSet.map(Map<String, dynamic>.from).toList();
+        final List<Map<String, dynamic>> rows = resultSet
+            .map(Map<String, dynamic>.from)
+            .toList();
 
         return SqliteResult(affectedRows: 0, insertId: null, rows: rows);
       } // For INSERT, UPDATE, DELETE, CREATE, etc.
@@ -90,10 +91,10 @@ class SqliteAdapter implements DatabaseConnection {
       );
     } catch (e, stackTrace) {
       Error.throwWithStackTrace(
-        QueryException('Query execution failed: $e', details: <String, dynamic>{
-          'query': query,
-          'parameters': parameters,
-        }),
+        QueryException(
+          'Query execution failed: $e',
+          details: <String, dynamic>{'query': query, 'parameters': parameters},
+        ),
         stackTrace,
       );
     }
@@ -124,8 +125,9 @@ class SqliteAdapter implements DatabaseConnection {
 
   @override
   Future<Map<String, dynamic>> getDatabaseInfo() async {
-    final ResultSet versionResult =
-        _database.select('SELECT sqlite_version() as version');
+    final ResultSet versionResult = _database.select(
+      'SELECT sqlite_version() as version',
+    );
     final ResultSet tablesResult = _database.select(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
     );
@@ -196,8 +198,9 @@ class SqliteTransaction implements DatabaseTransaction {
     try {
       if (query.trim().toUpperCase().startsWith('SELECT')) {
         final ResultSet resultSet = _database.select(query, params);
-        final List<Map<String, dynamic>> rows =
-            resultSet.map(Map<String, dynamic>.from).toList();
+        final List<Map<String, dynamic>> rows = resultSet
+            .map(Map<String, dynamic>.from)
+            .toList();
 
         return SqliteResult(affectedRows: 0, insertId: null, rows: rows);
       }
@@ -212,10 +215,7 @@ class SqliteTransaction implements DatabaseTransaction {
       Error.throwWithStackTrace(
         QueryException(
           'Transaction query execution failed: $e',
-          details: <String, dynamic>{
-            'query': query,
-            'parameters': parameters,
-          },
+          details: <String, dynamic>{'query': query, 'parameters': parameters},
         ),
         stackTrace,
       );

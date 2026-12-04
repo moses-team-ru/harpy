@@ -92,8 +92,7 @@ String get harpySkillCatalog => harpySkillCatalogFor(harpySkillNames);
 /// Describes only the workflows enabled for a managed project.
 String harpySkillCatalogFor(Iterable<String> names) => [
   'Harpy skill workflows:',
-  for (final name in names)
-    '- $name: ${harpySkillDescription(name)}.',
+  for (final name in names) '- $name: ${harpySkillDescription(name)}.',
 ].join('\n');
 
 /// Returns a short purpose statement for a bundled workflow.
@@ -114,8 +113,9 @@ Map<String, Object?> harpyProjectFacts(String root) {
         FileSystemEntityType.file) {
       final handle = manifest.openSync();
       try {
-        contents = const Utf8Decoder(allowMalformed: true)
-            .convert(handle.readSync(8192));
+        contents = const Utf8Decoder(
+          allowMalformed: true,
+        ).convert(handle.readSync(8192));
       } finally {
         handle.closeSync();
       }
@@ -125,16 +125,19 @@ Map<String, Object?> harpyProjectFacts(String root) {
   } on FileSystemException {
     diagnostics.add('manifest_unavailable');
   }
-  final package =
-      RegExp(r'^name:\s*([a-z][a-z0-9_]*)\s*(?:#.*)?$', multiLine: true)
-          .firstMatch(contents ?? '')
-          ?.group(1);
+  final package = RegExp(
+    r'^name:\s*([a-z][a-z0-9_]*)\s*(?:#.*)?$',
+    multiLine: true,
+  ).firstMatch(contents ?? '')?.group(1);
   if (contents != null && package == null) {
     diagnostics.add('package_name_unavailable');
   }
-  final harpy =
-      RegExp(r'^  harpy\s*:', multiLine: true).hasMatch(contents ?? '');
-  final hasEntrypoint = harpy &&
+  final harpy = RegExp(
+    r'^  harpy\s*:',
+    multiLine: true,
+  ).hasMatch(contents ?? '');
+  final hasEntrypoint =
+      harpy &&
       _workspaceEntryType(root, 'lib') == FileSystemEntityType.directory &&
       _workspaceEntryType(root, 'lib/main.dart') == FileSystemEntityType.file;
   if (harpy && !hasEntrypoint) diagnostics.add('entrypoint_unavailable');
@@ -144,10 +147,10 @@ Map<String, Object?> harpyProjectFacts(String root) {
     'kind': package == 'harpy'
         ? 'Harpy framework source'
         : harpy
-            ? 'Harpy application'
-            : package != null
-                ? 'Dart package'
-                : 'Unknown',
+        ? 'Harpy application'
+        : package != null
+        ? 'Dart package'
+        : 'Unknown',
     'paths': [
       for (final entry in ['pubspec.yaml', 'bin', 'lib', 'test', 'openspec'])
         if (_workspaceEntryType(root, entry)
@@ -157,7 +160,8 @@ Map<String, Object?> harpyProjectFacts(String root) {
     if (hasEntrypoint) 'entrypoint': 'lib/main.dart',
     ...inspectProjectDeclarations(root, diagnostics),
     'checks': [
-      for (final arguments in localCheckArguments) 'dart ${arguments.join(' ')}'
+      for (final arguments in localCheckArguments)
+        'dart ${arguments.join(' ')}',
     ],
     'diagnostics': diagnostics.toSet().toList(),
   };
@@ -165,8 +169,10 @@ Map<String, Object?> harpyProjectFacts(String root) {
 
 FileSystemEntityType _workspaceEntryType(String root, String entry) {
   try {
-    return FileSystemEntity.typeSync(path.join(root, entry),
-        followLinks: false);
+    return FileSystemEntity.typeSync(
+      path.join(root, entry),
+      followLinks: false,
+    );
   } on FileSystemException {
     return FileSystemEntityType.notFound;
   }

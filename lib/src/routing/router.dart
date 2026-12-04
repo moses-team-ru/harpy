@@ -79,8 +79,11 @@ class Router {
   void mount(String prefix, Router subrouter) {
     for (final route in subrouter.routes) {
       final String newPattern = _combinePaths(prefix, route.pattern);
-      final mounted =
-          Route.fromPattern(route.method, newPattern, route.handler);
+      final mounted = Route.fromPattern(
+        route.method,
+        newPattern,
+        route.handler,
+      );
       _routes.add(mounted);
       _mountedMiddleware[mounted] = [
         ...subrouter._middlewares,
@@ -97,17 +100,19 @@ class Router {
 
   /// Convert router to Shelf handler
   shelf.Handler toHandler() => (shelf.Request request) {
-        final method = request.method;
-        final path = _normalizedPath(request);
-        for (final route in _routes) {
-          if (route.matches(method, path)) {
-            final handler =
-                _routeHandlers.putIfAbsent(route, () => _routeHandler(route));
-            return handler(request);
-          }
-        }
-        return shelf.Response.notFound('Route not found: $method $path');
-      };
+    final method = request.method;
+    final path = _normalizedPath(request);
+    for (final route in _routes) {
+      if (route.matches(method, path)) {
+        final handler = _routeHandlers.putIfAbsent(
+          route,
+          () => _routeHandler(route),
+        );
+        return handler(request);
+      }
+    }
+    return shelf.Response.notFound('Route not found: $method $path');
+  };
 
   String _normalizedPath(shelf.Request request) {
     final path = request.requestedUri.path;
@@ -126,7 +131,9 @@ class Router {
   }
 
   Future<shelf.Response> _dispatchRoute(
-      Route route, shelf.Request request) async {
+    Route route,
+    shelf.Request request,
+  ) async {
     final params = route.extractParams(_normalizedPath(request));
     final req = Request(request);
     params.forEach(req.addParam);
@@ -138,16 +145,10 @@ class Router {
       return result == null ? res.empty() : res.json(result);
     } on FormatException catch (error) {
       _talker.error('Format error in route handler: $error');
-      return res.badRequest({
-        'error': 'Bad Request',
-        'message': error.message,
-      });
+      return res.badRequest({'error': 'Bad Request', 'message': error.message});
     } on ArgumentError catch (error) {
       _talker.error('Argument error in route handler: $error');
-      return res.badRequest({
-        'error': 'Bad Request',
-        'message': error.message,
-      });
+      return res.badRequest({'error': 'Bad Request', 'message': error.message});
     } on Exception catch (error, stackTrace) {
       _talker
         ..error('Error in route handler: $error')

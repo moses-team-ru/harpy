@@ -22,23 +22,20 @@ List<Map<String, Object>> _tools(List<String> skills) => [
     'inputSchema': {'type': 'object', 'additionalProperties': false},
     'annotations': {'readOnlyHint': true, 'openWorldHint': false},
   },
-  if (skills.isNotEmpty) {
-    'name': 'harpy_skill',
-    'description':
-        'Read a bundled Harpy workflow.',
-    'inputSchema': {
-      'type': 'object',
-      'properties': {
-        'name': {
-          'type': 'string',
-          'enum': skills,
+  if (skills.isNotEmpty)
+    {
+      'name': 'harpy_skill',
+      'description': 'Read a bundled Harpy workflow.',
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'name': {'type': 'string', 'enum': skills},
         },
+        'required': ['name'],
+        'additionalProperties': false,
       },
-      'required': ['name'],
-      'additionalProperties': false,
+      'annotations': {'readOnlyHint': true, 'openWorldHint': false},
     },
-    'annotations': {'readOnlyHint': true, 'openWorldHint': false},
-  },
 ];
 
 /// Serves local read-only Harpy development metadata over MCP stdio.
@@ -47,7 +44,9 @@ Future<void> runDevelopmentMcp(
   String version, {
   List<String>? skillNames,
 }) async {
-  final skills = harpySkillNames.where((name) => skillNames?.contains(name) ?? true).toList();
+  final skills = harpySkillNames
+      .where((name) => skillNames?.contains(name) ?? true)
+      .toList();
   final catalog = harpySkillCatalogFor(skills);
   var negotiated = false;
   var initialized = false;
@@ -190,7 +189,9 @@ Future<void> runDevelopmentMcp(
         final arguments = params['arguments'];
         final text = switch ((params['name'], arguments)) {
           ('harpy_skill', {'name': final String name})
-              when arguments is Map && arguments.length == 1 && skills.contains(name) =>
+              when arguments is Map &&
+                  arguments.length == 1 &&
+                  skills.contains(name) =>
             harpySkill(name),
           ('harpy_project', null || Map(isEmpty: true)) => jsonEncode(
             harpyProjectFacts(root),

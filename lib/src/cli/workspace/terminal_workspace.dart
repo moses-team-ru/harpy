@@ -35,7 +35,17 @@ Future<void> runTerminalWorkspace({
   await _TerminalWorkspace(await workspaceRoot(root), version).run();
 }
 
-enum _Panel { project, integrations, composer, agents, board, checks, git, database, query }
+enum _Panel {
+  project,
+  integrations,
+  composer,
+  agents,
+  board,
+  checks,
+  git,
+  database,
+  query,
+}
 
 enum _ProjectSection { workspaces, files }
 
@@ -393,7 +403,8 @@ class _TerminalWorkspace {
     try {
       final settings = project.settings.read();
       final savedSkill = settings['skill'];
-      if (savedSkill is String && harpySkill(savedSkill) != null &&
+      if (savedSkill is String &&
+          harpySkill(savedSkill) != null &&
           settings['integration:harpy:$savedSkill'] != false) {
         project.selectedSkill = savedSkill;
       }
@@ -925,7 +936,10 @@ class _TerminalWorkspace {
     switch (_panel) {
       case _Panel.integrations:
         final project = _integrationProject;
-        project.integrationCursor = move(project.integrationCursor, project.integrations.length);
+        project.integrationCursor = move(
+          project.integrationCursor,
+          project.integrations.length,
+        );
       case _Panel.project:
         if (_projectSection == _ProjectSection.workspaces) {
           if (delta > 0 &&
@@ -1207,7 +1221,7 @@ class _TerminalWorkspace {
           final status = skill?['status'];
           _notice = project.selectedSkill != null
               ? 'Harpy skill · $value'
-                  '${status != null && status != 'missing' ? ' · workspace $status' : ''}'
+                    '${status != null && status != 'missing' ? ' · workspace $status' : ''}'
               : 'Harpy skill · Auto';
           _saveSetting(project, 'skill', project.selectedSkill);
           _clearPreview();
@@ -2260,7 +2274,8 @@ class _TerminalWorkspace {
       return null;
     }
     if (candidateCommit == null &&
-        (project.candidateSource != null || isManagedCandidateCheckout(project.root))) {
+        (project.candidateSource != null ||
+            isManagedCandidateCheckout(project.root))) {
       _notice = 'Review this checkout and run /candidate verify.';
       _draw();
       return null;
@@ -2362,9 +2377,9 @@ class _TerminalWorkspace {
     final agent = _agents[index - 1];
     if (agent.installed) {
       final previousSession = project.developmentSession;
-    if (previousSession != null &&
-        (previousSession.executable != agent.executable ||
-            !Directory(previousSession.directory).existsSync())) {
+      if (previousSession != null &&
+          (previousSession.executable != agent.executable ||
+              !Directory(previousSession.directory).existsSync())) {
         project
           ..developmentSession = null
           ..conversation.clear()
@@ -2399,7 +2414,11 @@ class _TerminalWorkspace {
       (_SlashCommand.workflow, '<stage> <request>', 'Run a development stage'),
       (_SlashCommand.stop, '', 'Stop the active turn'),
       (_SlashCommand.candidate, '', 'Open the latest candidate'),
-      (_SlashCommand.candidate, '<action> [ID]', 'List, review, verify, apply, or discard a candidate'),
+      (
+        _SlashCommand.candidate,
+        '<action> [ID]',
+        'List, review, verify, apply, or discard a candidate',
+      ),
       (_SlashCommand.newSession, '', 'Start a new session'),
       (_SlashCommand.draft, '', 'Edit the local draft'),
       (_SlashCommand.clear, '', 'Clear the local draft'),

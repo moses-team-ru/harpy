@@ -25,7 +25,7 @@ class Harpy {
   /// Create a new Harpy application
   /// [config] Optional configuration object, defaults to environment variables
   Harpy({Configuration? config})
-      : _config = config ?? Configuration.fromEnvironment();
+    : _config = config ?? Configuration.fromEnvironment();
   final Router _router = Router();
   final HttpOperationRegistry _operations = HttpOperationRegistry();
   final Talker _talker = Talker();
@@ -48,22 +48,22 @@ class Harpy {
     List<String>? allowedHeaders,
     bool credentials = false,
     int maxAge = 86400,
-  }) =>
-      use(cors(
-        origin: origin,
-        allowedMethods: allowedMethods,
-        allowedHeaders: allowedHeaders,
-        credentials: credentials,
-        maxAge: maxAge,
-      ));
+  }) => use(
+    cors(
+      origin: origin,
+      allowedMethods: allowedMethods,
+      allowedHeaders: allowedHeaders,
+      credentials: credentials,
+      maxAge: maxAge,
+    ),
+  );
 
   /// Add logging middleware
   void enableLogging({
     bool logBody = false,
     bool logHeaders = false,
     Function(String)? logger,
-  }) =>
-      use(logging(logBody: logBody, logHeaders: logHeaders, logger: logger));
+  }) => use(logging(logBody: logBody, logHeaders: logHeaders, logger: logger));
 
   /// Add authentication middleware
   void enableAuth({
@@ -71,13 +71,14 @@ class Harpy {
     List<String> excludePaths = const [],
     FutureOr<bool> Function(String token)? customValidator,
     FutureOr<bool> Function(String username, String password)? basicValidator,
-  }) =>
-      use(auth(
-        jwtSecret: jwtSecret,
-        excludePaths: excludePaths,
-        customValidator: customValidator,
-        basicValidator: basicValidator,
-      ));
+  }) => use(
+    auth(
+      jwtSecret: jwtSecret,
+      excludePaths: excludePaths,
+      customValidator: customValidator,
+      basicValidator: basicValidator,
+    ),
+  );
 
   /// Enable scheduler middleware for task scheduling
   ///
@@ -253,14 +254,13 @@ class Harpy {
     int? port,
     SecurityContext? securityContext,
     bool shared = false,
-  }) =>
-      _startServer(
-        host: host,
-        port: port,
-        securityContext: securityContext,
-        shared: shared,
-        minimumPort: 0,
-      );
+  }) => _startServer(
+    host: host,
+    port: port,
+    securityContext: securityContext,
+    shared: shared,
+    minimumPort: 0,
+  );
 
   Future<HttpServer> _startServer({
     required String? host,
@@ -289,8 +289,9 @@ class Harpy {
       shared: shared,
     );
     _server = server;
-    final starting =
-        Future<void>.microtask(() => server.listen(_createPipeline()));
+    final starting = Future<void>.microtask(
+      () => server.listen(_createPipeline()),
+    );
     _starting = starting;
     try {
       await starting;
@@ -309,8 +310,9 @@ class Harpy {
 
     final port = int.tryParse(portConfig);
     if (port == null) {
-      _talker
-          .warning('Invalid port configuration "$portConfig", using default');
+      _talker.warning(
+        'Invalid port configuration "$portConfig", using default',
+      );
       return null;
     }
     return port;
@@ -318,8 +320,9 @@ class Harpy {
 
   /// Stop the managed server, scheduler, and database connection.
   Future<void> close({bool force = false}) =>
-      _closing ??= Future<void>.microtask(() => _close(force: force))
-          .whenComplete(() => _closing = null);
+      _closing ??= Future<void>.microtask(
+        () => _close(force: force),
+      ).whenComplete(() => _closing = null);
 
   Future<void> _close({required bool force}) async {
     try {

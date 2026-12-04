@@ -115,14 +115,19 @@ class DevelopmentSession {
       }
     });
     final stdout = _lines(process.stdout).listen((line) {
-      if (_readEvent(line, onMessage, (message) {
-        replied = true;
-        resetDeadline();
-        onReply(message);
-      }, (activity, {required progress}) {
-        if (progress) resetDeadline();
-        onActivity(activity);
-      })) {
+      if (_readEvent(
+        line,
+        onMessage,
+        (message) {
+          replied = true;
+          resetDeadline();
+          onReply(message);
+        },
+        (activity, {required progress}) {
+          if (progress) resetDeadline();
+          onActivity(activity);
+        },
+      )) {
         failed = true;
         if (!interrupted.isCompleted) {
           interrupted.complete(1);
@@ -155,8 +160,12 @@ class DevelopmentSession {
       } else if (status != 0 || failed || !replied) {
         if (!failed) {
           final diagnosis = diagnostics.join('\n');
-          onMessage(_describeFailure(diagnosis.isNotEmpty ? diagnosis : null,
-              status: status != 0 ? status : null));
+          onMessage(
+            _describeFailure(
+              diagnosis.isNotEmpty ? diagnosis : null,
+              status: status != 0 ? status : null,
+            ),
+          );
         }
         return status == 0 ? 1 : status;
       }
@@ -181,7 +190,8 @@ class DevelopmentSession {
 
   Duration _idleTimeout() {
     final env = Platform.environment;
-    final override = env['HARPY_AGENT_IDLE_TIMEOUT_SECONDS'] ??
+    final override =
+        env['HARPY_AGENT_IDLE_TIMEOUT_SECONDS'] ??
         (executable == 'opencode'
             ? env['HARPY_OPENCODE_IDLE_TIMEOUT_SECONDS']
             : null);
@@ -190,40 +200,42 @@ class DevelopmentSession {
   }
 
   String get _providerName => switch (executable) {
-        'codex' => 'Codex',
-        'mimo' => 'MiMo Code',
-        'opencode' => 'OpenCode',
-        'claude' => 'Claude Code',
-        _ => executable,
-      };
+    'codex' => 'Codex',
+    'mimo' => 'MiMo Code',
+    'opencode' => 'OpenCode',
+    'claude' => 'Claude Code',
+    _ => executable,
+  };
 
   String _describeFailure(String? detail, {int? status}) {
     final message = detail == null ? '' : _redact(detail).trim();
     final text = message.toLowerCase();
-    final config = text.contains('configuration is invalid') ||
+    final config =
+        text.contains('configuration is invalid') ||
         text.contains('invalid configuration');
     final description = switch (text) {
       _ when config => 'The provider rejected its configuration.',
       _
           when RegExp(
-                  r'free usage|quota|rate[- ]limit|too many requests|\b429\b')
-              .hasMatch(text) =>
+            r'free usage|quota|rate[- ]limit|too many requests|\b429\b',
+          ).hasMatch(text) =>
         'Usage limit reached. Check the selected model and provider limits.',
       _
           when RegExp(
-                  r'invalid api key|missing api key|unauthorized|unauthenticated|not logged in|authentication[_ ](?:failed|error)|\b401\b')
-              .hasMatch(text) =>
+            r'invalid api key|missing api key|unauthorized|unauthenticated|not logged in|authentication[_ ](?:failed|error)|\b401\b',
+          ).hasMatch(text) =>
         'Authentication failed. Check your provider login or API key.',
       _ when RegExp(r'forbidden|permission denied|\b403\b').hasMatch(text) =>
         'Access denied. Check provider or workspace permissions.',
       _
-          when RegExp('model[_ ]not[_ ]found|unknown model|no model configured')
-              .hasMatch(text) =>
+          when RegExp(
+            'model[_ ]not[_ ]found|unknown model|no model configured',
+          ).hasMatch(text) =>
         'The configured model is unavailable.',
       _
           when RegExp(
-                  'econnrefused|etimedout|enotfound|failed to connect|connection reset|network error')
-              .hasMatch(text) =>
+            'econnrefused|etimedout|enotfound|failed to connect|connection reset|network error',
+          ).hasMatch(text) =>
         'Connection failed. Check provider availability and your connection.',
       _ => '',
     };
@@ -252,49 +264,49 @@ class DevelopmentSession {
     };
     return switch (executable) {
       'codex' => [
-          'exec',
-          if (session != null) 'resume',
-          '--ignore-user-config',
-          '--json',
-          '-c',
-          'approval_policy="never"',
-          '-c',
-          'sandbox_mode="${readOnly ? 'read-only' : 'workspace-write'}"',
-          '-c',
-          'sandbox_workspace_write.writable_roots=[]',
-          '-c',
-          'sandbox_workspace_write.network_access=false',
-          '-c',
-          'sandbox_workspace_write.exclude_slash_tmp=true',
-          '-c',
-          'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-          ..._codexIntegrations(integrations, allowProjectMcp: !readOnly),
-          if (session != null) session,
-          '-',
-        ],
+        'exec',
+        if (session != null) 'resume',
+        '--ignore-user-config',
+        '--json',
+        '-c',
+        'approval_policy="never"',
+        '-c',
+        'sandbox_mode="${readOnly ? 'read-only' : 'workspace-write'}"',
+        '-c',
+        'sandbox_workspace_write.writable_roots=[]',
+        '-c',
+        'sandbox_workspace_write.network_access=false',
+        '-c',
+        'sandbox_workspace_write.exclude_slash_tmp=true',
+        '-c',
+        'sandbox_workspace_write.exclude_tmpdir_env_var=true',
+        ..._codexIntegrations(integrations, allowProjectMcp: !readOnly),
+        if (session != null) session,
+        '-',
+      ],
       'claude' => [
-          '--bare',
-          '--print',
-          '--verbose',
-          '--output-format',
-          'stream-json',
-          '--strict-mcp-config',
-          '--tools',
-          '',
-          if (session != null) ...['--resume', session],
-        ],
+        '--bare',
+        '--print',
+        '--verbose',
+        '--output-format',
+        'stream-json',
+        '--strict-mcp-config',
+        '--tools',
+        '',
+        if (session != null) ...['--resume', session],
+      ],
       'mimo' || 'opencode' => [
-          '--pure',
-          'run',
-          '--format',
-          'json',
-          '--title',
-          'Harpy',
-          '--agent',
-          'build',
-          if (model != null && model.isNotEmpty) ...['--model', model],
-          if (session != null) ...['--session', session],
-        ],
+        '--pure',
+        'run',
+        '--format',
+        'json',
+        '--title',
+        'Harpy',
+        '--agent',
+        'build',
+        if (model != null && model.isNotEmpty) ...['--model', model],
+        if (session != null) ...['--session', session],
+      ],
       _ => throw const FormatException('Unsupported development provider.'),
     };
   }
@@ -416,8 +428,10 @@ class DevelopmentSession {
         final item = event['item'];
         final type = item is Map<String, dynamic> ? item['type'] : null;
         if (type == 'command_execution') {
-          onActivity('Running a command in the candidate workspace',
-              progress: true);
+          onActivity(
+            'Running a command in the candidate workspace',
+            progress: true,
+          );
         } else if (type == 'mcp_tool_call') {
           onActivity('Using a workspace tool', progress: true);
         }
@@ -442,20 +456,29 @@ class DevelopmentSession {
       case 'error':
         final detail = event['message'];
         if (detail is String &&
-            RegExp(r'^reconnecting\b|^retrying\b', caseSensitive: false)
-                .hasMatch(detail.trimLeft())) {
+            RegExp(
+              r'^reconnecting\b|^retrying\b',
+              caseSensitive: false,
+            ).hasMatch(detail.trimLeft())) {
           onActivity('Reconnecting to provider', progress: false);
           return false;
         }
-        onMessage(_describeFailure(
-            detail is String ? detail : 'Provider reported an error.'));
+        onMessage(
+          _describeFailure(
+            detail is String ? detail : 'Provider reported an error.',
+          ),
+        );
         return true;
       case 'turn.failed':
         final detail = event['error'];
-        final message =
-            detail is Map<String, dynamic> ? detail['message'] : null;
-        onMessage(_describeFailure(
-            message is String ? message : 'Provider reported a failed turn.'));
+        final message = detail is Map<String, dynamic>
+            ? detail['message']
+            : null;
+        onMessage(
+          _describeFailure(
+            message is String ? message : 'Provider reported a failed turn.',
+          ),
+        );
         return true;
     }
     return false;
@@ -477,13 +500,18 @@ class DevelopmentSession {
       final failure = result is String
           ? result
           : (errors is List ? errors.whereType<String>().firstOrNull : null);
-      final httpStatus =
-          data is Map<String, dynamic> ? data['statusCode'] : null;
-      onMessage(_describeFailure([
-        if (httpStatus is int && httpStatus >= 400 && httpStatus <= 599)
-          'HTTP $httpStatus',
-        failure ?? 'Provider reported an error.',
-      ].join(' · ')));
+      final httpStatus = data is Map<String, dynamic>
+          ? data['statusCode']
+          : null;
+      onMessage(
+        _describeFailure(
+          [
+            if (httpStatus is int && httpStatus >= 400 && httpStatus <= 599)
+              'HTTP $httpStatus',
+            failure ?? 'Provider reported an error.',
+          ].join(' · '),
+        ),
+      );
       return true;
     }
     if (event['type'] == 'step_start') {
@@ -541,8 +569,10 @@ String _redact(String message) {
       : message.replaceAll(key, '[redacted]');
   final plain = safe.replaceAll(RegExp(r'\x1b\[[0-?]*[ -/]*[@-~]'), '');
   final value = plain.replaceAll(
-    RegExp('bearer [A-Za-z0-9_.+/=-]+|sk-[A-Za-z0-9_-]{12,}',
-        caseSensitive: false),
+    RegExp(
+      'bearer [A-Za-z0-9_.+/=-]+|sk-[A-Za-z0-9_-]{12,}',
+      caseSensitive: false,
+    ),
     '[redacted]',
   );
   return value.length > 4000 ? '${value.substring(0, 4000)}…' : value;

@@ -60,19 +60,21 @@ class WorkspaceBoard {
   }
 
   /// Adds a backlog card and returns the saved board.
-  List<WorkspaceTask> add(String title,
-          {String description = '', String? spec}) =>
-      _update((tasks) {
-        final id = tasks.isEmpty ? 1 : tasks.last.id + 1;
-        tasks.add((
-          id: id,
-          title: title,
-          description: description,
-          stage: TaskStage.backlog,
-          spec: spec,
-          outcome: null
-        ));
-      });
+  List<WorkspaceTask> add(
+    String title, {
+    String description = '',
+    String? spec,
+  }) => _update((tasks) {
+    final id = tasks.isEmpty ? 1 : tasks.last.id + 1;
+    tasks.add((
+      id: id,
+      title: title,
+      description: description,
+      stage: TaskStage.backlog,
+      spec: spec,
+      outcome: null,
+    ));
+  });
 
   /// Updates the changed fields while retaining the card's latest stage.
   List<WorkspaceTask> edit(
@@ -80,43 +82,44 @@ class WorkspaceBoard {
     required String title,
     required String description,
     required String? spec,
-  }) =>
-      _update((tasks) {
-        final index = tasks.indexWhere((task) => task.id == original.id);
-        if (index < 0) throw StateError('Task unavailable');
-        final task = tasks[index];
-        final nextDescription = description == original.description
-            ? task.description
-            : description;
-        final nextSpec = spec == original.spec ? task.spec : spec;
-        tasks[index] = (
-          id: task.id,
-          title: title == original.title ? task.title : title,
-          description: nextDescription,
-          stage: task.stage,
-          spec: nextSpec,
-          outcome: nextSpec == task.spec && nextDescription == task.description
-              ? task.outcome
-              : null,
-        );
-      });
+  }) => _update((tasks) {
+    final index = tasks.indexWhere((task) => task.id == original.id);
+    if (index < 0) throw StateError('Task unavailable');
+    final task = tasks[index];
+    final nextDescription = description == original.description
+        ? task.description
+        : description;
+    final nextSpec = spec == original.spec ? task.spec : spec;
+    tasks[index] = (
+      id: task.id,
+      title: title == original.title ? task.title : title,
+      description: nextDescription,
+      stage: task.stage,
+      spec: nextSpec,
+      outcome: nextSpec == task.spec && nextDescription == task.description
+          ? task.outcome
+          : null,
+    );
+  });
 
   /// Moves a card one column and returns the saved board.
   List<WorkspaceTask> move(int id, int direction) => _update((tasks) {
-        final index = tasks.indexWhere((task) => task.id == id);
-        if (index < 0) return;
-        final task = tasks[index];
-        final destination = (task.stage.index + direction)
-            .clamp(0, TaskStage.values.length - 1);
-        tasks[index] = (
-          id: task.id,
-          title: task.title,
-          description: task.description,
-          stage: TaskStage.values[destination],
-          spec: task.spec,
-          outcome: task.outcome,
-        );
-      });
+    final index = tasks.indexWhere((task) => task.id == id);
+    if (index < 0) return;
+    final task = tasks[index];
+    final destination = (task.stage.index + direction).clamp(
+      0,
+      TaskStage.values.length - 1,
+    );
+    tasks[index] = (
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      stage: TaskStage.values[destination],
+      spec: task.spec,
+      outcome: task.outcome,
+    );
+  });
 
   /// Links a Markdown specification to an existing card.
   List<WorkspaceTask> link(int id, String spec) =>
@@ -131,25 +134,24 @@ class WorkspaceBoard {
     String? spec,
     WorkspaceTask? expected,
     String? outcome,
-  }) =>
-      _update((tasks) {
-        final index = tasks.indexWhere((task) => task.id == id);
-        if (index < 0) return;
-        final task = tasks[index];
-        if (expected != null &&
-            (expected.spec != task.spec ||
-                expected.description != task.description)) {
-          return;
-        }
-        tasks[index] = (
-          id: task.id,
-          title: task.title,
-          description: task.description,
-          stage: task.stage,
-          spec: spec ?? task.spec,
-          outcome: spec == null ? outcome : null,
-        );
-      });
+  }) => _update((tasks) {
+    final index = tasks.indexWhere((task) => task.id == id);
+    if (index < 0) return;
+    final task = tasks[index];
+    if (expected != null &&
+        (expected.spec != task.spec ||
+            expected.description != task.description)) {
+      return;
+    }
+    tasks[index] = (
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      stage: task.stage,
+      spec: spec ?? task.spec,
+      outcome: spec == null ? outcome : null,
+    );
+  });
 
   List<WorkspaceTask> _update(void Function(List<WorkspaceTask>) change) {
     _file.parent.createSync(recursive: true);
@@ -187,8 +189,9 @@ typedef WorkspaceAgent = ({String name, String executable, bool installed});
 
 /// Checks the executable path without starting any agent.
 List<WorkspaceAgent> workspaceAgents() {
-  final directories = (Platform.environment['PATH'] ?? '')
-      .split(Platform.isWindows ? ';' : ':');
+  final directories = (Platform.environment['PATH'] ?? '').split(
+    Platform.isWindows ? ';' : ':',
+  );
   return [
     for (final (name, executable) in [
       ('Codex', 'codex'),
@@ -199,15 +202,14 @@ List<WorkspaceAgent> workspaceAgents() {
       (
         name: name,
         executable: executable,
-        installed: directories.where((directory) => directory.isNotEmpty).any(
-          (directory) {
-            final filename =
-                Platform.isWindows ? '$executable.exe' : executable;
-            final stat = FileStat.statSync(path.join(directory, filename));
-            return stat.type == FileSystemEntityType.file &&
-                (Platform.isWindows || stat.mode & 0x49 != 0);
-          },
-        ),
+        installed: directories.where((directory) => directory.isNotEmpty).any((
+          directory,
+        ) {
+          final filename = Platform.isWindows ? '$executable.exe' : executable;
+          final stat = FileStat.statSync(path.join(directory, filename));
+          return stat.type == FileSystemEntityType.file &&
+              (Platform.isWindows || stat.mode & 0x49 != 0);
+        }),
       ),
   ];
 }
