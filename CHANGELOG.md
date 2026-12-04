@@ -5,6 +5,113 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.0.0]
+
+### Added
+
+- Supplied Harpy artwork for interactive CLI startup, with compact artwork
+  and wordmark fallbacks based on terminal size.
+- A full-screen terminal workspace with project switching, file previews,
+  Git status and diffs, and read-only SQLite and PostgreSQL schema inspection.
+- Mouse navigation, a searchable command palette, local agent selection, and
+  a persistent Kanban board per project.
+- One Project view with clearly separated workspace and file navigation.
+- Local mode and `harpy verify` for running Dart analysis and tests directly.
+- Codex sessions with a separate Git checkout, cancellation, and an activity
+  indicator while waiting for a reply.
+- Persistent workspace settings for the selected agent, registered projects,
+  inspector selection, and database references.
+- Persist agent candidates across terminal sessions, review and check sealed
+  Git commits, and explicitly fast-forward clean destinations to a checked
+  candidate.
+- Preview and generation for tenant-scoped SQLite resources with JSON and
+  server-rendered HTML, synthetic tests, and OpenSpec drafts.
+- Stripe webhook signature verification and a durable SQLite inbox for
+  retryable local effects.
+- Read-only PostgreSQL schema snapshots and offline comparison for reviewing
+  potentially destructive changes before migration.
+- Claude Code, MiMo Code, and OpenCode conversation adapters alongside Codex.
+- Markdown specification links and development turn outcomes on board cards.
+- Harpy framework instructions, candidate project context, and local read-only
+  development tools over MCP stdio.
+- Semantic terminal colors for file types, Git changes, and board stages.
+- A bundled Harpy development skill with setup, resource, data, and
+  verification workflows available from the composer, CLI, and MCP.
+- `harpy inspect --json` reports versioned offline metadata and diagnostic
+  codes shared with the local MCP adapter.
+- Generated projects include route and migration declarations in
+  `harpy.project.json` for offline inspection.
+- `harpy spec plan` resolves a committed task into OpenSpec scenarios,
+  approved checks, workspace permissions, and revision evidence.
+- Independent HTTP and HTML checks for synthetic ticket candidates, including
+  a failing patch that changes the candidate's own test.
+- Project Integrations with per-project controls and descriptions for bundled
+  skills, project skills, and MCP servers.
+- `/workflow` stages for brainstorming, planning specs and tasks, implementation
+  with an iterative critical review, and standalone code review.
+- Managed MCP controls for batch Board updates and spec links, with operator
+  approval for integration, skill selection, and candidate requests.
+
+### Changed
+
+- Add a frame on wide terminals and a bold Harpy header.
+- Render Markdown replies in agent chat and link to files and the default browser.
+- Split the README into focused guides and refresh the screenshot gallery with
+  the Beacon Desk demo.
+- Group terminal tabs by purpose and place contextual shortcuts under the
+  inspector. Show the current agent operation in chat and the outcome,
+  verification result, and candidate action in the footer.
+- Create and edit board cards in place. Agents receive the title and free-text
+  description, and can also receive a linked Markdown specification.
+- Complete slash commands, supported arguments, and Markdown specification
+  paths with Tab.
+- Highlight Dart and common project configuration formats, including YAML,
+  package lockfiles, and ARB. Render Markdown in terminal file previews.
+- Connect the public database factory to PostgreSQL, MySQL, MongoDB, and
+  Redis, and expose their read-only metadata in the terminal inspector.
+- Update package minimums, adopt SQLite 3, and require Dart 3.10 for the
+  application and CLI.
+
+### Fixed
+
+- Generate distinct task files and report duplicate names without overwriting
+  existing tasks. Remove the migration placeholder from new project CLIs.
+- Allocate loopback ports dynamically in HTTP routing tests.
+- Preserve file and Git selection highlights while previewing. Show formatted
+  Markdown from Git and hide the caret while reading a preview.
+
+- Display provider errors in the conversation with terminal escapes removed.
+- Use an isolated configuration for OpenCode and MiMo Code sessions.
+- Apply a configurable five-minute idle timeout and shared error reporting across all development profiles.
+- Keep agent activity visible throughout a turn and group routine command
+  progress in a single status row.
+
+## [0.1.4]
+
+### Added
+
+- Baseline OpenSpec requirements for the framework and its CLI.
+
+### Changed
+
+- Custom Bearer validators now return explicit Boolean approval. Basic Auth
+  requires a configured `basicValidator`.
+- `Harpy.serve()` participates in the application lifecycle and is closed by
+  `Harpy.close()`.
+
+### Fixed
+
+- Header logs redact authorization and cookie credentials.
+- Middleware registered on routers executes for matched routes, including
+  mounted child routes.
+- SQLite migrations commit schema changes and migration history together.
+- The CLI version and scaffold dependency agree with the package version.
+  Generated `serve` commands return the application's exit status.
+- Tasks can run again after `Task.execute()` throws synchronously. The error
+  is delivered through the future returned by `Task.run()`.
+
 ## [0.1.3] - 2025-10-23
 
 ### Added - Major ORM Enhancement Release 🚀

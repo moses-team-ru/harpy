@@ -18,16 +18,16 @@ abstract class Task {
 
   /// Instant task constructor
   Task.instant({required String id, Map<String, dynamic>? params})
-      : this._(id: id, params: params);
+    : this._(id: id, params: params);
 
   /// Private constructor to enforce the use of named constructors
   Task._({required this.id, this.interval, this.scheduled, this.params})
-      : assert(
-          (interval != null && scheduled == null) ||
-              (scheduled != null && interval == null) ||
-              (interval == null && scheduled == null),
-          'Task must be either periodic or scheduled, not both',
-        );
+    : assert(
+        (interval != null && scheduled == null) ||
+            (scheduled != null && interval == null) ||
+            (interval == null && scheduled == null),
+        'Task must be either periodic or scheduled, not both',
+      );
 
   /// Unique identifier for the task
   final String id;
@@ -100,12 +100,15 @@ abstract class Task {
   /// Indicates if the task is currently running
   bool get _isRunning => _isRunningFlag;
 
-  /// Start the task if it is not already running
+  /// Start the task if it is enabled and not already running.
+  ///
+  /// Execution failures complete the returned future with an error and allow
+  /// subsequent calls to run the task again.
   Future<void> run() {
     /// If the task is already running or not enabled, return a completed future
     if (_isRunning || !isEnabled) return Future<void>.value();
 
     _isRunning = true;
-    return execute().whenComplete(() => _isRunning = false);
+    return Future<void>.sync(execute).whenComplete(() => _isRunning = false);
   }
 }

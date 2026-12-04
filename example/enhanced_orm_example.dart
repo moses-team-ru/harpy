@@ -7,7 +7,7 @@
 /// - Relationships (belongsTo, hasMany, belongsToMany)
 /// - Advanced querying and data manipulation
 
-// ignore_for_file: avoid_print, avoid-nullable-interpolation
+import 'dart:io';
 
 import 'package:harpy/harpy.dart';
 
@@ -34,11 +34,11 @@ class EnhancedOrmExample extends Model with ActiveRecord {
       hasMany<Post>('user_id', orderBy: 'created_at DESC');
   Future<Profile?> get profile => hasOne<Profile>('user_id');
   Future<List<Role>> get roles => belongsToMany<Role>(
-        'user_roles',
-        'user_id',
-        'role_id',
-        orderBy: 'roles.name ASC',
-      );
+    'user_roles',
+    'user_id',
+    'role_id',
+    orderBy: 'roles.name ASC',
+  );
 
   // Validation
   @override
@@ -80,11 +80,8 @@ class Post extends Model with ActiveRecord {
   // Relationships
   Future<EnhancedOrmExample?> get author =>
       belongsTo<EnhancedOrmExample>('user_id');
-  Future<List<Tag>> get tags => belongsToMany<Tag>(
-        'post_tags',
-        'post_id',
-        'tag_id',
-      );
+  Future<List<Tag>> get tags =>
+      belongsToMany<Tag>('post_tags', 'post_id', 'tag_id');
 }
 
 /// Profile model
@@ -134,23 +131,27 @@ class Tag extends Model with ActiveRecord {
   set color(String? value) => setAttribute('color', value);
 
   // Relationships
-  Future<List<Post>> get posts => belongsToMany<Post>(
-        'post_tags',
-        'tag_id',
-        'post_id',
-      );
+  Future<List<Post>> get posts =>
+      belongsToMany<Post>('post_tags', 'tag_id', 'post_id');
 }
 
 /// Example usage of the enhanced ORM
-void main() async {
-  print('🚀 Enhanced ORM Example - Harpy Framework');
-  print('=' * 50);
+Future<void> main() async {
+  stdout
+    ..writeln('🚀 Enhanced ORM Example - Harpy Framework')
+    ..writeln('=' * 50);
 
   // Set up database connection
   final database = await Database.connect({
     'type': 'sqlite',
-    'path': 'example.db',
+    'path': ':memory:',
   });
+
+  ModelRegistry.register<EnhancedOrmExample>(EnhancedOrmExample.new);
+  ModelRegistry.register<Post>(Post.new);
+  ModelRegistry.register<Profile>(Profile.new);
+  ModelRegistry.register<Role>(Role.new);
+  ModelRegistry.register<Tag>(Tag.new);
 
   // Set global connection for static methods
   ActiveRecord.setGlobalConnection(database.connection);
@@ -166,12 +167,12 @@ void main() async {
     await database.close();
   }
 
-  print('\n✅ Example completed successfully!');
+  stdout.writeln('\n✅ Example completed successfully!');
 }
 
 /// Create database tables
 Future<void> _createTables(Database database) async {
-  print('\n📋 Creating database tables...');
+  stdout.writeln('\n📋 Creating database tables...');
 
   await database.connection.execute('''
     CREATE TABLE IF NOT EXISTS users (
@@ -241,13 +242,14 @@ Future<void> _createTables(Database database) async {
     )
   ''');
 
-  print('✅ Tables created successfully');
+  stdout.writeln('✅ Tables created successfully');
 }
 
 /// Demonstrate basic ORM operations
 Future<void> _demonstrateBasicOperations() async {
-  print('\n🔧 Basic ORM Operations');
-  print('-' * 30);
+  stdout
+    ..writeln('\n🔧 Basic ORM Operations')
+    ..writeln('-' * 30);
 
   // Create and save a new user
   final user = EnhancedOrmExample()
@@ -256,12 +258,14 @@ Future<void> _demonstrateBasicOperations() async {
     ..age = 30;
 
   await user.save();
-  print('➕ Created user: ${user.name ?? "N/A"} (ID: ${user.id ?? "N/A"})');
+  stdout.writeln(
+    '➕ Created user: ${user.name ?? "N/A"} (ID: ${user.id ?? "N/A"})',
+  );
 
   // Update the user
   user.age = 31;
   await user.save();
-  print('🔄 Updated user age to: ${user.age ?? "N/A"}');
+  stdout.writeln('🔄 Updated user age to: ${user.age ?? "N/A"}');
 
   // Create another user with validation
   final invalidUser = EnhancedOrmExample()
@@ -271,7 +275,7 @@ Future<void> _demonstrateBasicOperations() async {
   try {
     await invalidUser.save();
   } on ValidationException catch (e) {
-    print('❌ Validation failed: ${e.message}');
+    stdout.writeln('❌ Validation failed: ${e.message}');
   }
 
   // Create valid user
@@ -281,49 +285,47 @@ Future<void> _demonstrateBasicOperations() async {
     ..age = 28;
 
   await jane.save();
-  print('➕ Created user: ${jane.name} (ID: ${jane.id})');
+  stdout.writeln('➕ Created user: ${jane.name} (ID: ${jane.id})');
 }
 
 /// Demonstrate copyWith functionality
 Future<void> _demonstrateCopyWith() async {
-  print('\n📄 copyWith() Demonstration');
-  print('-' * 30);
+  stdout
+    ..writeln('\n📄 copyWith() Demonstration')
+    ..writeln('-' * 30);
 
   // Find existing user
   final original = await ActiveRecord.find<EnhancedOrmExample>(1);
   if (original == null) return;
 
-  print('👤 Original user: ${original.name}, Age: ${original.age}');
+  stdout.writeln('👤 Original user: ${original.name}, Age: ${original.age}');
 
   // Create copy with modifications
   final copy = original.copyWith<EnhancedOrmExample>(
     attributes: {'name': 'John Doe Jr.', 'age': 25},
   );
 
-  print('👶 Copied user: ${copy.name}, Age: ${copy.age}');
-  print('🆔 Same ID: ${copy.id == original.id}');
-  print('🔍 Different instances: ${!identical(copy, original)}');
-
-  // Save the copy as a new user (remove ID to create new)
-  copy.id = null;
-  await copy.save();
-  print('💾 Saved copy as new user (ID: ${copy.id})');
+  stdout
+    ..writeln('👶 Copied user: ${copy.name}, Age: ${copy.age}')
+    ..writeln('🆔 Same ID: ${copy.id == original.id}')
+    ..writeln('🔍 Different instances: ${!identical(copy, original)}');
 }
 
 /// Demonstrate static ORM methods
 Future<void> _demonstrateStaticMethods() async {
-  print('\n🔍 Static ORM Methods');
-  print('-' * 30);
+  stdout
+    ..writeln('\n🔍 Static ORM Methods')
+    ..writeln('-' * 30);
 
   // Find by ID
   final user = await ActiveRecord.find<EnhancedOrmExample>(1);
-  print('🔎 Found user by ID: ${user?.name}');
+  stdout.writeln('🔎 Found user by ID: ${user?.name}');
 
   // Find all users
   final allUsers = await ActiveRecord.fetchAll<EnhancedOrmExample>(
     orderBy: 'created_at ASC',
   );
-  print('👥 All users count: ${allUsers.length}');
+  stdout.writeln('👥 All users count: ${allUsers.length}');
 
   // Find with conditions
   final youngUsers = await ActiveRecord.fetchAll<EnhancedOrmExample>(
@@ -331,18 +333,18 @@ Future<void> _demonstrateStaticMethods() async {
     parameters: [30],
     orderBy: 'age DESC',
   );
-  print('👶 Young users (< 30): ${youngUsers.length}');
+  stdout.writeln('👶 Young users (< 30): ${youngUsers.length}');
 
   // Count users
   final userCount = await ActiveRecord.count<EnhancedOrmExample>();
-  print('🧮 Total user count: $userCount');
+  stdout.writeln('🧮 Total user count: $userCount');
 
   // Check if users exist
   final hasAdults = await ActiveRecord.any<EnhancedOrmExample>(
     where: 'age >= ?',
     parameters: [18],
   );
-  print('🎂 Has adult users: $hasAdults');
+  stdout.writeln('🎂 Has adult users: $hasAdults');
 
   // Create user using static method
   final newUser = await ActiveRecord.create<EnhancedOrmExample>({
@@ -350,13 +352,14 @@ Future<void> _demonstrateStaticMethods() async {
     'email': 'bob@example.com',
     'age': 35,
   });
-  print('➕ Created user via static method: ${newUser.name}');
+  stdout.writeln('➕ Created user via static method: ${newUser.name}');
 }
 
 /// Demonstrate relationships
 Future<void> _demonstrateRelationships() async {
-  print('\n🔗 Relationships Demonstration');
-  print('-' * 30);
+  stdout
+    ..writeln('\n🔗 Relationships Demonstration')
+    ..writeln('-' * 30);
 
   // Create some posts
   final user1 = await ActiveRecord.find<EnhancedOrmExample>(1);
@@ -374,7 +377,7 @@ Future<void> _demonstrateRelationships() async {
     'user_id': user1.id,
   });
 
-  print('📝 Created posts: "${post1.title}" and "${post2.title}"');
+  stdout.writeln('📝 Created posts: "${post1.title}" and "${post2.title}"');
 
   // Create profile
   final profile = await ActiveRecord.create<Profile>({
@@ -383,32 +386,32 @@ Future<void> _demonstrateRelationships() async {
     'website': 'https://johndoe.dev',
   });
 
-  print('👤 Created profile for ${user1.name}');
-
-  // Demonstrate relationships
-  print('\n🔄 Loading relationships...');
+  stdout
+    ..writeln('👤 Created profile for ${user1.name}')
+    ..writeln('\n🔄 Loading relationships...');
 
   // HasMany: User -> Posts
   final userPosts = await user1.posts;
-  print('📚 ${user1.name} has ${userPosts.length} posts');
+  stdout.writeln('📚 ${user1.name} has ${userPosts.length} posts');
 
   // BelongsTo: Post -> User
   final postAuthor = await post1.author;
-  print('✍️  "${post1.title}" was written by ${postAuthor?.name}');
+  stdout.writeln('✍️  "${post1.title}" was written by ${postAuthor?.name}');
 
   // HasOne: User -> Profile
   final userProfile = await user1.profile;
-  print("🏠 ${user1.name}'s bio: ${userProfile?.bio}");
+  stdout.writeln("🏠 ${user1.name}'s bio: ${userProfile?.bio}");
 
   // BelongsTo: Profile -> User
   final profileUser = await profile.user;
-  print('👤 Profile belongs to: ${profileUser?.name}');
+  stdout.writeln('👤 Profile belongs to: ${profileUser?.name}');
 }
 
 /// Demonstrate many-to-many relationships
 Future<void> _demonstrateManyToMany() async {
-  print('\n🔀 Many-to-Many Relationships');
-  print('-' * 30);
+  stdout
+    ..writeln('\n🔀 Many-to-Many Relationships')
+    ..writeln('-' * 30);
 
   // Create roles
   final adminRole = await ActiveRecord.create<Role>({
@@ -426,7 +429,7 @@ Future<void> _demonstrateManyToMany() async {
     'description': 'Read-only access to content',
   });
 
-  print('🏷️  Created roles: Admin, Editor, Viewer');
+  stdout.writeln('🏷️  Created roles: Admin, Editor, Viewer');
 
   // Create tags
   final dartTag = await ActiveRecord.create<Tag>({
@@ -439,7 +442,7 @@ Future<void> _demonstrateManyToMany() async {
     'color': '#02569B',
   });
 
-  print('🏷️  Created tags: Dart, Flutter');
+  stdout.writeln('🏷️  Created tags: Dart, Flutter');
 
   // Get users and posts
   final user1 = await ActiveRecord.find<EnhancedOrmExample>(1);
@@ -451,31 +454,33 @@ Future<void> _demonstrateManyToMany() async {
   await user1.attach<Role>('user_roles', 'user_id', 'role_id', adminRole);
   await user1.attach<Role>('user_roles', 'user_id', 'role_id', editorRole);
 
-  print('👤 Attached Admin and Editor roles to ${user1.name}');
+  stdout.writeln('👤 Attached Admin and Editor roles to ${user1.name}');
 
   // Attach tags to post (many-to-many)
   await post1.attach<Tag>('post_tags', 'post_id', 'tag_id', dartTag);
   await post1.attach<Tag>('post_tags', 'post_id', 'tag_id', flutterTag);
 
-  print('📝 Attached Dart and Flutter tags to "${post1.title}"');
+  stdout.writeln('📝 Attached Dart and Flutter tags to "${post1.title}"');
 
   // Load many-to-many relationships
   final userRoles = await user1.roles;
-  print("🎭 ${user1.name}'s roles: ${userRoles.map((r) => r.name).join(', ')}");
+  stdout.writeln(
+    "🎭 ${user1.name}'s roles: ${userRoles.map((r) => r.name).join(', ')}",
+  );
 
   final postTags = await post1.tags;
-  print(
+  stdout.writeln(
     '🏷️  "${post1.title}" tags: ${postTags.map((t) => t.name).join(', ')}',
   );
 
   // Demonstrate sync operation
-  print('\n🔄 Syncing relationships...');
+  stdout.writeln('\n🔄 Syncing relationships...');
 
   // Sync user roles to only Viewer
   await user1.sync<Role>('user_roles', 'user_id', 'role_id', [viewerRole]);
 
   final newUserRoles = await user1.roles;
-  print(
+  stdout.writeln(
     "🎭 After sync, ${user1.name}'s roles: ${newUserRoles.map((r) => r.name).join(', ')}",
   );
 
@@ -483,7 +488,7 @@ Future<void> _demonstrateManyToMany() async {
   await post1.detach<Tag>('post_tags', 'post_id', 'tag_id', flutterTag);
 
   final newPostTags = await post1.tags;
-  print(
+  stdout.writeln(
     '🏷️  After detach, "${post1.title}" tags: ${newPostTags.map((t) => t.name).join(', ')}',
   );
 }

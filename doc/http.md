@@ -1,8 +1,12 @@
 # HTTP Components
 
+[Documentation](README.md)
+
+[Requests](#request-object) · [Responses](#response-object) · [Validation](#request-validation) · [Testing](#testing-request-handling)
+
 Harpy provides powerful and intuitive HTTP request and response handling through its Request and Response classes. These components form the foundation of all HTTP interactions in your API.
 
-## 🎯 Overview
+## Overview
 
 - **Request Object** - Represents incoming HTTP requests with easy access to headers, parameters, and body
 - **Response Object** - Provides fluent API for building HTTP responses
@@ -11,7 +15,7 @@ Harpy provides powerful and intuitive HTTP request and response handling through
 - **Streaming Support** - Handle large requests and responses
 - **JSON First** - Built-in JSON parsing and serialization
 
-## 📥 Request Object
+## Request Object
 
 ### Basic Usage
 
@@ -94,7 +98,7 @@ app.post('/api/flexible', (req, res) async {
 });
 ```
 
-## 📤 Response Object
+## Response Object
 
 ### Basic Responses
 
@@ -195,7 +199,7 @@ app.get('/api/read-cookies', (req, res) {
 });
 ```
 
-## 🔗 Advanced Features
+## Advanced Features
 
 ### File Responses
 
@@ -267,7 +271,7 @@ app.get('/api/content-negotiation', (req, res) {
 });
 ```
 
-## 🔧 Request Validation
+## Request Validation
 
 ### Custom Validation
 
@@ -358,7 +362,7 @@ app.post('/api/users', (req, res) async {
 });
 ```
 
-## 📊 Request Logging and Monitoring
+## Request Logging and Monitoring
 
 ### Basic Request Logging
 
@@ -405,7 +409,7 @@ shelf.Middleware requestMetrics() {
 }
 ```
 
-## 🧪 Testing HTTP Components
+## Testing HTTP Components
 
 ### Testing Request Handling
 
@@ -455,11 +459,11 @@ test('should build correct response', () {
 });
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[Routing System](routing.md)** - URL routing and parameters
 - **[Middleware System](middleware.md)** - Request/response processing
-- **[Authentication](authentication.md)** - Request authentication
+- **[Authentication](middleware.md#authentication-middleware)** - Request authentication
 - **[Configuration](configuration.md)** - HTTP server configuration
 
 ---

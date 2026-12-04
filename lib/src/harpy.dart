@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:harpy/src/application/browser_forms.dart';
+import 'package:harpy/src/application/browser_identity.dart';
+import 'package:harpy/src/application/operation_http.dart';
 import 'package:harpy/src/config/configuration.dart';
 import 'package:harpy/src/database/database.dart';
 import 'package:harpy/src/middleware/auth_middleware.dart';
@@ -11,7 +15,6 @@ import 'package:harpy/src/routing/router.dart';
 import 'package:harpy/src/scheduler/task.dart';
 import 'package:harpy/src/server/harpy_server.dart';
 import 'package:shelf/shelf.dart' as shelf;
-import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:talker/talker.dart';
 
 /// Main Harpy application class
@@ -22,13 +25,16 @@ class Harpy {
   /// Create a new Harpy application
   /// [config] Optional configuration object, defaults to environment variables
   Harpy({Configuration? config})
-      : _config = config ?? Configuration.fromEnvironment();
+    : _config = config ?? Configuration.fromEnvironment();
   final Router _router = Router();
+  final HttpOperationRegistry _operations = HttpOperationRegistry();
   final Talker _talker = Talker();
   final List<shelf.Middleware> _globalMiddlewares = [];
   final Configuration _config;
 
   HarpyServer? _server;
+  Future<void>? _starting;
+  Future<void>? _closing;
   Database? _database;
   SchedulerMiddleware? _scheduler;
 
@@ -42,34 +48,37 @@ class Harpy {
     List<String>? allowedHeaders,
     bool credentials = false,
     int maxAge = 86400,
-  }) =>
-      use(cors(
-        origin: origin,
-        allowedMethods: allowedMethods,
-        allowedHeaders: allowedHeaders,
-        credentials: credentials,
-        maxAge: maxAge,
-      ));
+  }) => use(
+    cors(
+      origin: origin,
+      allowedMethods: allowedMethods,
+      allowedHeaders: allowedHeaders,
+      credentials: credentials,
+      maxAge: maxAge,
+    ),
+  );
 
   /// Add logging middleware
   void enableLogging({
     bool logBody = false,
     bool logHeaders = false,
     Function(String)? logger,
-  }) =>
-      use(logging(logBody: logBody, logHeaders: logHeaders, logger: logger));
+  }) => use(logging(logBody: logBody, logHeaders: logHeaders, logger: logger));
 
   /// Add authentication middleware
   void enableAuth({
     String? jwtSecret,
     List<String> excludePaths = const [],
-    Function(String token)? customValidator,
-  }) =>
-      use(auth(
-        jwtSecret: jwtSecret,
-        excludePaths: excludePaths,
-        customValidator: customValidator,
-      ));
+    FutureOr<bool> Function(String token)? customValidator,
+    FutureOr<bool> Function(String username, String password)? basicValidator,
+  }) => use(
+    auth(
+      jwtSecret: jwtSecret,
+      excludePaths: excludePaths,
+      customValidator: customValidator,
+      basicValidator: basicValidator,
+    ),
+  );
 
   /// Enable scheduler middleware for task scheduling
   ///
@@ -151,6 +160,26 @@ class Harpy {
     }
   }
 
+  /// Registers a declared HTTP operation on this application's router.
+  void operation<I, O>(HttpOperationBinding<I, O> binding) =>
+      _operations.register(_router, binding);
+
+  /// Registers a declared browser edit form on this application's router.
+  void operationForm<I, O>(BrowserOperationForm<I, O> form) =>
+      form.register(_router);
+
+  /// Registers a configured OIDC browser sign-in and protected logout.
+  void browserIdentity(BrowserIdentityRoutes identity) =>
+      identity.register(_router);
+
+  /// Declared HTTP operation bindings available for contract projection.
+  List<HttpOperationBinding<Object?, Object?>> get operations =>
+      _operations.bindings;
+
+  /// Reports routes that are callable but have no declared JSON contract.
+  List<Map<String, Object?>> get undocumentedRoutes =>
+      _operations.undocumentedRoutes(_router);
+
   // Route methods
 
   /// Add a GET route
@@ -200,36 +229,79 @@ class Harpy {
     return handler;
   }
 
-  /// Start the HTTP server
+  /// Start the HTTP server on a specified or configured port.
   Future<void> listen({
     String? host,
     int? port,
     SecurityContext? securityContext,
     bool shared = false,
   }) async {
-    if (_server?.isRunning ?? false) {
-      throw StateError(
-        'Server is already running. Stop it before starting again.',
+    await _startServer(
+      host: host,
+      port: port,
+      securityContext: securityContext,
+      shared: shared,
+      minimumPort: 1,
+    );
+  }
+
+  /// Start the HTTP server and return its underlying server.
+  ///
+  /// Port zero requests an automatically assigned port. Use [close] to stop
+  /// the server and release application resources.
+  Future<HttpServer> serve({
+    String? host,
+    int? port,
+    SecurityContext? securityContext,
+    bool shared = false,
+  }) => _startServer(
+    host: host,
+    port: port,
+    securityContext: securityContext,
+    shared: shared,
+    minimumPort: 0,
+  );
+
+  Future<HttpServer> _startServer({
+    required String? host,
+    required int? port,
+    required SecurityContext? securityContext,
+    required bool shared,
+    required int minimumPort,
+  }) async {
+    if (_server != null || _closing != null) {
+      throw StateError('The server is starting, running, or closing.');
+    }
+
+    final serverHost =
+        host ?? (_config.get<String>('host') as String?) ?? 'localhost';
+    final serverPort = port ?? _getValidPort() ?? 8080;
+    if (serverPort < minimumPort || serverPort > 65535) {
+      throw ArgumentError(
+        'Port must be between $minimumPort and 65535, got: $serverPort',
       );
     }
 
-    final String serverHost =
-        host ?? (_config.get<String>('host') as String?) ?? 'localhost';
-    final int serverPort = port ?? _getValidPort() ?? 8080;
-
-    if (serverPort < 1 || serverPort > 65535) {
-      throw ArgumentError('Port must be between 1 and 65535, got: $serverPort');
-    }
-
-    _server = HarpyServer(
+    final server = HarpyServer(
       host: serverHost,
       port: serverPort,
       securityContext: securityContext,
       shared: shared,
     );
-
-    final pipeline = _createPipeline();
-    await _server!.listen(pipeline);
+    _server = server;
+    final starting = Future<void>.microtask(
+      () => server.listen(_createPipeline()),
+    );
+    _starting = starting;
+    try {
+      await starting;
+      return server.httpServer!;
+    } on Object {
+      _server = null;
+      rethrow;
+    } finally {
+      _starting = null;
+    }
   }
 
   int? _getValidPort() {
@@ -238,54 +310,39 @@ class Harpy {
 
     final port = int.tryParse(portConfig);
     if (port == null) {
-      _talker
-          .warning('Invalid port configuration "$portConfig", using default');
+      _talker.warning(
+        'Invalid port configuration "$portConfig", using default',
+      );
       return null;
     }
     return port;
   }
 
-  /// Start the server using shelf_io.serve directly (for compatibility)
-  Future<HttpServer> serve({
-    String? host,
-    int? port,
-    SecurityContext? securityContext,
-    bool shared = false,
-  }) async {
-    final String serverHost =
-        host ?? (_config.get<String>('host') as String?) ?? 'localhost';
-    final int serverPort = port ?? _getValidPort() ?? 8080;
+  /// Stop the managed server, scheduler, and database connection.
+  Future<void> close({bool force = false}) =>
+      _closing ??= Future<void>.microtask(
+        () => _close(force: force),
+      ).whenComplete(() => _closing = null);
 
-    final pipeline = _createPipeline();
-
-    final server = await shelf_io.serve(
-      pipeline,
-      serverHost,
-      serverPort,
-      securityContext: securityContext,
-      shared: shared,
-    );
-
-    final protocol = securityContext != null ? 'https' : 'http';
-    _talker.info(
-      '🚀 Harpy server listening on $protocol://$serverHost:$serverPort',
-    );
-
-    return server;
-  }
-
-  /// Stop the server
-  Future<void> close({bool force = false}) async {
-    // Stop scheduler first
-    stopScheduler();
-
-    if (_server != null) {
-      await _server!.close(force: force);
-      _server = null;
+  Future<void> _close({required bool force}) async {
+    try {
+      stopScheduler();
+    } finally {
+      try {
+        final starting = _starting;
+        if (starting != null) {
+          try {
+            await starting;
+          } on Object {
+            // The start caller receives the bind failure.
+          }
+        }
+        await _server?.close(force: force);
+        _server = null;
+      } finally {
+        await disconnectDatabase();
+      }
     }
-
-    // Close database connection
-    await disconnectDatabase();
   }
 
   /// Get application configuration

@@ -1,5 +1,9 @@
 # Scheduler Middleware
 
+[Documentation](README.md)
+
+[Quick start](#quick-start) · [Task types](#task-types) · [CLI](#cli-integration) · [Troubleshooting](#troubleshooting)
+
 The Scheduler Middleware provides a powerful task scheduling system for Harpy applications. It allows you to run background tasks at regular intervals, at specific times, or execute one-time initialization tasks.
 
 ## Overview
@@ -282,6 +286,9 @@ app.addTask(DataArchiveTask(db));
 ```
 
 ### Error Handling
+
+When calling `Task.run()` directly, await its returned future to handle
+execution errors. After the future completes, the task can run again.
 
 Tasks should handle errors gracefully:
 

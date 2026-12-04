@@ -1,44 +1,44 @@
-// ignore_for_file: avoid_print
+import 'dart:io';
 
 import 'package:harpy/harpy.dart';
 
 // Periodic task example
 class SchedulerExample extends Task {
   SchedulerExample()
-      : super.periodic(id: 'cleanup', interval: const Duration(seconds: 30));
+    : super.periodic(id: 'cleanup', interval: const Duration(seconds: 30));
 
   @override
   Future<void> execute() async {
-    print('[${DateTime.now()}] Running cleanup task...');
+    stdout.writeln('[${DateTime.now()}] Running cleanup task...');
     // Simulate cleanup work
     await Future<void>.delayed(const Duration(seconds: 2));
-    print('[${DateTime.now()}] Cleanup completed');
+    stdout.writeln('[${DateTime.now()}] Cleanup completed');
   }
 
   @override
   void finalize() {
-    print('Cleanup task finalized');
+    stdout.writeln('Cleanup task finalized');
   }
 }
 
 // Scheduled task example
 class DailyReportTask extends Task {
   DailyReportTask()
-      : super.scheduled(
-          id: 'daily-report',
-          scheduled: DateTime.now().add(const Duration(minutes: 1)),
-        );
+    : super.scheduled(
+        id: 'daily-report',
+        scheduled: DateTime.now().add(const Duration(minutes: 1)),
+      );
 
   @override
   Future<void> execute() async {
-    print('[${DateTime.now()}] Generating daily report...');
+    stdout.writeln('[${DateTime.now()}] Generating daily report...');
     await Future<void>.delayed(const Duration(seconds: 1));
-    print('[${DateTime.now()}] Report generated');
+    stdout.writeln('[${DateTime.now()}] Report generated');
   }
 
   @override
   void finalize() {
-    print('Daily report task finalized');
+    stdout.writeln('Daily report task finalized');
   }
 }
 
@@ -48,28 +48,25 @@ class InitTask extends Task {
 
   @override
   Future<void> execute() async {
-    print('[${DateTime.now()}] Running initialization...');
+    stdout.writeln('[${DateTime.now()}] Running initialization...');
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    print('[${DateTime.now()}] Initialization completed');
+    stdout.writeln('[${DateTime.now()}] Initialization completed');
   }
 
   @override
   void finalize() {
-    print('Init task finalized');
+    stdout.writeln('Init task finalized');
   }
 }
 
-void main() async {
+Future<void> main() async {
   final Harpy app = Harpy()
-
     // Enable scheduler middleware
     ..enableScheduler()
-
     // Add tasks
     ..addTask(SchedulerExample())
     ..addTask(DailyReportTask())
     ..addTask(InitTask())
-
     // Basic routes
     ..get(
       '/',
@@ -86,12 +83,13 @@ void main() async {
       }),
     );
 
-  print('🚀 Starting server with scheduled tasks...');
-  print('📋 Active tasks:');
-  print('  • CleanupTask (periodic, every 30s)');
-  print('  • DailyReportTask (scheduled, runs in 1 minute)');
-  print('  • InitTask (instant, runs immediately)');
-  print('');
+  stdout
+    ..writeln('🚀 Starting server with scheduled tasks...')
+    ..writeln('📋 Active tasks:')
+    ..writeln('  • CleanupTask (periodic, every 30s)')
+    ..writeln('  • DailyReportTask (scheduled, runs in 1 minute)')
+    ..writeln('  • InitTask (instant, runs immediately)')
+    ..writeln();
 
-  await app.listen(port: 3000);
+  await app.listen(host: '127.0.0.1', port: 3003);
 }

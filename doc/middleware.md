@@ -1,11 +1,15 @@
 # Middleware System
 
+[Documentation](README.md)
+
+[Authentication](#authentication-middleware) · [Custom middleware](#custom-middleware) · [Composition](#middleware-composition)
+
 Harpy's middleware system provides a powerful way to add cross-cutting functionality to your application. Based on the Shelf middleware architecture, it allows you to process requests and responses at various stages of the HTTP pipeline.
 
-## 🎯 Overview
+## Overview
 
 Middleware in Harpy allows you to:
-- **Authenticate requests** - JWT, Basic Auth, API keys
+- **Authenticate requests** - JWT or a custom Bearer token validator
 - **Log requests and responses** - Comprehensive logging
 - **Handle CORS** - Cross-origin resource sharing
 - **Validate input** - Request validation and sanitization  
@@ -13,7 +17,7 @@ Middleware in Harpy allows you to:
 - **Error handling** - Centralized error processing
 - **Database connections** - Automatic connection management
 
-## 🚀 Built-in Middleware
+## Built-in Middleware
 
 ### CORS Middleware
 
@@ -45,38 +49,20 @@ app.enableCors(
 ### Authentication Middleware
 
 ```dart
-// JWT Authentication
 app.enableAuth(
   jwtSecret: 'your-secret-key',
   excludePaths: ['/login', '/register', '/health'],
-  algorithm: 'HS256',
-);
-
-// Custom JWT configuration
-app.enableAuth(
-  jwtSecret: 'your-secret',
-  issuer: 'myapp.com',
-  audience: 'api.myapp.com',
-  expiresIn: Duration(hours: 24),
-  refreshExpiresIn: Duration(days: 30),
-);
-
-// Basic Authentication
-app.enableBasicAuth(
-  realm: 'Admin Panel',
-  validator: (username, password) async {
-    return await validateCredentials(username, password);
-  },
-);
-
-// API Key Authentication
-app.enableApiKeyAuth(
-  header: 'X-API-Key',
-  validator: (apiKey) async {
-    return await validateApiKey(apiKey);
-  },
 );
 ```
+
+The built-in JWT validator uses HS256. A custom Bearer validator takes
+precedence and returns a Boolean. Update older callbacks that signaled success
+by completing without a value to return `true` after validation and `false`
+on rejection.
+
+To enable HTTP Basic Authentication, pass `basicValidator` backed by your
+credential store. When header logging is enabled, the logger redacts
+`Authorization`, `Proxy-Authorization`, and `Cookie` values.
 
 ### Logging Middleware
 
@@ -123,7 +109,7 @@ app.get('/users', (req, res) async {
 });
 ```
 
-## 🔧 Custom Middleware
+## Custom Middleware
 
 ### Basic Custom Middleware
 
@@ -274,7 +260,7 @@ shelf.Middleware validateJsonSchema(Map<String, dynamic> schema) {
 app.use(validateJsonSchema({'name': String, 'email': String}));
 ```
 
-## 🛡️ Security Middleware
+## Security Middleware
 
 ### Security Headers Middleware
 
@@ -338,7 +324,7 @@ dynamic sanitizeObject(dynamic obj) {
 }
 ```
 
-## 📊 Monitoring Middleware
+## Monitoring Middleware
 
 ### Request Metrics Middleware
 
@@ -402,7 +388,7 @@ app.get('/metrics', (req, res) {
 });
 ```
 
-## 🔄 Middleware Composition
+## Middleware Composition
 
 ### Middleware Pipeline
 
@@ -469,7 +455,7 @@ adminRouter.get('/users', getUsersHandler);
 app.mount('/admin', adminRouter);
 ```
 
-## 🧪 Testing Middleware
+## Testing Middleware
 
 ### Middleware Testing
 
@@ -508,13 +494,13 @@ void main() {
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[HTTP Components](http.md)** - Request and Response objects
 - **[Routing System](routing.md)** - Route-specific middleware
-- **[Authentication](authentication.md)** - Authentication middleware details
+- **[Authentication](#authentication-middleware)** - Authentication middleware details
 - **[Configuration](configuration.md)** - Middleware configuration
-- **[Security](security.md)** - Security middleware patterns
+- **[Security](../skills/harpy-development/references/security.md)** - Security middleware patterns
 
 ---
 

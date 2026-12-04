@@ -6,9 +6,34 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
 
 jobs:
-  publish:
+  verify-tag:
+    name: Verify release tag
+    if: github.repository == 'moses-team-ru/harpy' && !github.event.deleted
+    runs-on: ubuntu-latest
     permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the package version and a commit on main
+        run: |
+          python3 .github/scripts/check_release.py --check-tag "$GITHUB_REF_NAME"
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::The release tag must point to a commit on main."
+            exit 1
+          fi
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: bash .github/scripts/check_examples.sh
+
+  publish:
+    needs: verify-tag
+    if: github.repository == 'moses-team-ru/harpy' && !github.event.deleted
+    permissions:
+      contents: read
       id-token: write # Required for authentication using OIDC
     uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
-    # with:
-    #   working-directory: path/to/package/within/repository
+    with:
+      use-flutter: false

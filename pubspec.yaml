@@ -1,29 +1,56 @@
 name: harpy
-description: A modern, fast, and lightweight backend framework for Dart
-version: 0.1.3
-homepage: https://moses-team.ru
+description: >-
+  Dart terminal IDE with coding agents, Markdown chat, Git candidate review,
+  and database inspection. Includes a Shelf backend framework for building HTTP APIs.
+version: 1.0.0
 repository: https://github.com/moses-team-ru/harpy
+issue_tracker: https://github.com/moses-team-ru/harpy/issues
+documentation: https://github.com/moses-team-ru/harpy/blob/main/doc/README.md
+
+topics:
+  - cli
+  - devtools
+  - backend
+  - http-server
+  - mcp
+
+screenshots:
+  - description: Harpy agent chat after implementation with Markdown, a source-file link, and a browser link.
+    path: assets/screenshots/workspace.webp
+  - description: The planning stage drafts a ticket filter specification and an ordered list of implementation tasks.
+    path: assets/screenshots/workflow.webp
+  - description: Project Integrations with per-project controls and descriptions for Harpy skills, custom skills, and MCP servers.
+    path: assets/screenshots/integrations.webp
+  - description: Project task board with a ticket-filter card linked to its acceptance criteria.
+    path: assets/screenshots/board.webp
+  - description: Formatted Markdown specification beside the Git change list.
+    path: assets/screenshots/file-preview.webp
+  - description: Read-only SQLite query results for the Beacon Desk ticket queue.
+    path: assets/screenshots/database.webp
+  - description: Passing Dart analysis and test results for a reviewed Git candidate.
+    path: assets/screenshots/checks.webp
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
-  shelf: ^1.4.2
-  shelf_router: ^1.1.4
+  shelf: ^1.4.3
   collection: ^1.19.1
-  sqlite3: ^2.9.0
+  sqlite3: ^3.9.2
   path: ^1.9.1
-  postgres: ^3.5.6
-  mysql1: ^0.20.0
-  crypto: ^3.0.6
-  mongo_dart: ^0.10.5
-  redis: ^4.0.0
-  talker: ^5.0.1
-  
+  postgres: ^3.7.0
+  mime: ^2.0.0
+  markdown: ^7.3.1
+  yaml: ^3.1.3
+  mysql_client_plus: ^0.2.0
+  crypto: ^3.0.8
+  mongo_dart: ^0.10.10
+  redis: ^4.1.0
+  talker: ^5.3.0
+
 dev_dependencies:
-  lints: ^6.0.0
-  test: ^1.26.3
-  http: ^1.5.0
+  test: ^1.31.1
+  http: ^1.6.0
 
 executables:
   harpy:

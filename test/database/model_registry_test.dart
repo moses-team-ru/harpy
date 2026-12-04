@@ -36,6 +36,15 @@ void main() {
       expect(orderItem.tableName, equals('order_items'));
     });
 
+    test('retrieves only registered constructors', () {
+      expect(
+        ModelRegistry.getConstructor<ModelRegistryTest>(),
+        same(userConstructor),
+      );
+      ModelRegistry.clear();
+      expect(ModelRegistry.getConstructor<ModelRegistryTest>(), isNull);
+    });
+
     test('should throw exception for unregistered model', () {
       expect(
         () => ModelRegistry.create<UnregisteredModel>(),

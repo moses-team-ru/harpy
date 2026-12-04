@@ -1,8 +1,12 @@
 # Server Implementation
 
+[Documentation](README.md)
+
+[HTTP](#simple-http-server) · [HTTPS](#basic-https-setup) · [Health checks](#server-health-checks) · [Testing](#server-testing) · [Deployment](deployment.md)
+
 Harpy's server implementation provides a robust foundation for building production-ready APIs. Built on top of Dart's `shelf` package and `HttpServer`, it offers excellent performance, flexibility, and enterprise-grade features.
 
-## 🎯 Overview
+## Overview
 
 Key features of Harpy server:
 - **High Performance** - Built on Dart's efficient HTTP server
@@ -13,7 +17,7 @@ Key features of Harpy server:
 - **Connection Pooling** - Efficient resource management
 - **Request/Response Streaming** - Handle large payloads efficiently
 
-## 🚀 Basic Server Setup
+## Basic Server Setup
 
 ### Simple HTTP Server
 
@@ -67,7 +71,7 @@ void main() async {
 }
 ```
 
-## 🔒 HTTPS Configuration
+## HTTPS Configuration
 
 ### Basic HTTPS Setup
 
@@ -153,43 +157,27 @@ void startHttpsServer() async {
 }
 ```
 
-## 🔄 Server Lifecycle Management
+## Server Lifecycle Management
 
 ### Graceful Shutdown
+
+Both `Harpy.listen` and `Harpy.serve` start a server managed by the application.
+Use `app.close()` to stop it and release the application's scheduler and database.
+One server can be starting or running per Harpy instance. Use `serve(port: 0)`
+when you need the bound `HttpServer` and an automatically assigned port.
 
 ```dart
 import 'dart:io';
 
-void main() async {
-  final app = Harpy();
-  setupRoutes(app);
-  
-  late HarpyServer server;
-  
-  // Start server
-  server = await app.listen(port: 3000);
-  print('🚀 Server running on port 3000');
-  
-  // Handle shutdown signals
-  ProcessSignal.sigint.watch().listen((_) async {
-    print('📥 Received SIGINT, shutting down gracefully...');
-    
-    // Stop accepting new connections
-    await server.close();
-    
-    // Close database connections
-    await closeDatabaseConnections();
-    
-    // Other cleanup tasks
-    await cleanup();
-    
-    print('✅ Server shut down gracefully');
-    exit(0);
-  });
-  
+import 'package:harpy/harpy.dart';
+
+Future<void> main() async {
+  final app = Harpy()
+    ..get('/health', (request, response) => response.ok({'status': 'ok'}));
+  await app.listen(port: 3000);
+
   ProcessSignal.sigterm.watch().listen((_) async {
-    print('📥 Received SIGTERM, shutting down...');
-    await server.close();
+    await app.close();
     exit(0);
   });
 }
@@ -243,7 +231,7 @@ void setupHealthChecks(Harpy app) {
 }
 ```
 
-## 📊 Server Monitoring
+## Server Monitoring
 
 ### Request Metrics
 
@@ -335,28 +323,15 @@ void setupPerformanceMonitoring(Harpy app) {
 }
 ```
 
-## 🏗️ Advanced Server Configuration
+## Advanced Server Configuration
 
-### Connection Limits
+### HTTP Server Options
+
+Use `serve` to configure properties on the underlying `HttpServer`.
 
 ```dart
-void main() async {
-  final app = Harpy();
-  setupRoutes(app);
-  
-  // Configure server with connection limits
-  final server = await app.listen(
-    port: 3000,
-    backlog: 128,        // Connection backlog
-    shared: false,       // Don't share port
-  );
-  
-  // Set connection limits (if using custom HttpServer)
-  // server.defaultResponseHeaders.set('Connection', 'keep-alive');
-  // server.idleTimeout = Duration(seconds: 30);
-  
-  print('🚀 Server running with connection limits');
-}
+final server = await app.serve(port: 3000);
+server.idleTimeout = const Duration(seconds: 30);
 ```
 
 ### Request Size Limits
@@ -409,183 +384,7 @@ shelf.Middleware timeoutMiddleware(Duration timeout) {
 app.use(timeoutMiddleware(Duration(seconds: 30)));
 ```
 
-## 🐳 Docker and Container Deployment
-
-### Dockerfile
-
-```dockerfile
-FROM dart:stable AS build
-
-# Install dependencies
-WORKDIR /app
-COPY pubspec.yaml ./
-RUN dart pub get
-
-# Copy source code
-COPY . .
-
-# Compile application
-RUN dart compile exe bin/main.dart -o bin/server
-
-# Create runtime image
-FROM scratch
-COPY --from=build /runtime/ /
-COPY --from=build /app/bin/server /app/bin/
-
-# Expose port
-EXPOSE 3000
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/app/bin/server", "--health-check"]
-
-# Start server
-ENTRYPOINT ["/app/bin/server"]
-```
-
-### Docker Compose
-
-```yaml
-version: '3.8'
-
-services:
-  harpy-api:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - PORT=3000
-      - DATABASE_URL=postgresql://user:pass@db:5432/myapp
-      - JWT_SECRET=your-secret-key
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    depends_on:
-      - db
-      - redis
-    restart: unless-stopped
-
-  db:
-    image: postgres:15
-    environment:
-      - POSTGRES_DB=myapp
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=pass
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-
-volumes:
-  postgres_data:
-```
-
-## ☁️ Cloud Deployment
-
-### Kubernetes Deployment
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: harpy-api
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: harpy-api
-  template:
-    metadata:
-      labels:
-        app: harpy-api
-    spec:
-      containers:
-      - name: harpy-api
-        image: myregistry/harpy-api:latest
-        ports:
-        - containerPort: 3000
-        env:
-        - name: PORT
-          value: "3000"
-        - name: DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: app-secrets
-              key: database-url
-        livenessProbe:
-          httpGet:
-            path: /live
-            port: 3000
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /ready
-            port: 3000
-          initialDelaySeconds: 5
-          periodSeconds: 5
-        resources:
-          requests:
-            memory: "128Mi"
-            cpu: "100m"
-          limits:
-            memory: "512Mi"
-            cpu: "500m"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: harpy-api-service
-spec:
-  selector:
-    app: harpy-api
-  ports:
-  - port: 80
-    targetPort: 3000
-  type: LoadBalancer
-```
-
-### Environment-specific Deployment
-
-```dart
-void main() async {
-  final environment = Platform.environment['ENVIRONMENT'] ?? 'development';
-  final config = Configuration.fromEnvironment();
-  
-  final app = Harpy(config: config);
-  
-  if (environment == 'production') {
-    setupProductionMiddleware(app);
-  } else if (environment == 'staging') {
-    setupStagingMiddleware(app);
-  } else {
-    setupDevelopmentMiddleware(app);
-  }
-  
-  setupRoutes(app);
-  
-  final port = config.get<int>('PORT', 3000);
-  await app.listen(host: '0.0.0.0', port: port);
-  
-  print('🚀 $environment server running on port $port');
-}
-
-void setupProductionMiddleware(Harpy app) {
-  app.enableLogging(logBody: false); // Don't log bodies in production
-  app.enableAuth(jwtSecret: app.config.getRequired('JWT_SECRET'));
-  app.use(securityHeaders());
-  app.use(rateLimitMiddleware());
-}
-```
-
-## 🧪 Testing Server Implementation
+## Testing Server Implementation
 
 ### Server Testing
 
@@ -596,18 +395,17 @@ import 'package:http/http.dart' as http;
 void main() {
   group('Server Tests', () {
     late Harpy app;
-    late HarpyServer server;
     late String baseUrl;
     
     setUp(() async {
       app = createTestApp();
-      server = await app.listen(port: 0); // Use random port
+      final server = await app.serve(port: 0);
       final port = server.port;
       baseUrl = 'http://localhost:$port';
     });
     
     tearDown(() async {
-      await server.close();
+      await app.close();
     });
     
     test('should respond to health check', () async {
@@ -622,21 +420,21 @@ void main() {
     
     test('should handle graceful shutdown', () async {
       // Test that server closes cleanly
-      expect(server.isRunning, isTrue);
-      await server.close();
-      expect(server.isRunning, isFalse);
+      expect(app.isRunning, isTrue);
+      await app.close();
+      expect(app.isRunning, isFalse);
     });
   });
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[Framework Overview](harpy_framework.md)** - Basic server setup
 - **[Configuration](configuration.md)** - Server configuration
 - **[Middleware System](middleware.md)** - Server middleware
 - **[HTTP Components](http.md)** - Request/response handling
-- **[Deployment Guide](deployment.md)** - Production deployment
+- **[Container deployment](deployment.md#dockerfile)** - Production deployment
 
 ---
 

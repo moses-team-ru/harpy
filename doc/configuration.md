@@ -1,8 +1,12 @@
 # Configuration System
 
+[Documentation](README.md)
+
+[Sources](#configuration-sources) · [Common keys](#common-configuration-keys) · [Environment examples](#configuration-examples)
+
 Harpy provides a flexible and powerful configuration management system that supports multiple sources and automatic type conversion. The configuration system is designed to work seamlessly across development, testing, and production environments.
 
-## 🎯 Overview
+## Overview
 
 The configuration system supports:
 - **Environment variables** - Perfect for production deployments
@@ -12,7 +16,7 @@ The configuration system supports:
 - **Type conversion** - Automatic conversion between string, int, double, and bool
 - **Nested keys** - Support for dot notation (e.g., `database.host`)
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Environment-based Configuration
 
@@ -85,7 +89,7 @@ final config = Configuration.fromMap({
 final app = Harpy(config: config);
 ```
 
-## 🔧 Configuration Sources
+## Configuration Sources
 
 ### Environment Variables
 
@@ -137,7 +141,7 @@ final app = Harpy(config: config);
 final port = app.config.get<int>('port'); // Returns 8080 (from environment)
 ```
 
-## 📖 API Reference
+## API Reference
 
 ### Configuration Class
 
@@ -221,32 +225,18 @@ final host = config.get<String>('database.connection.host');
 final port = config.get<int>('database.connection.port');
 ```
 
-## 🔑 Common Configuration Keys
+## Common Configuration Keys
 
-Harpy provides predefined constants for common configuration keys:
+Read the keys declared in your application's configuration:
 
 ```dart
-import 'package:harpy/harpy.dart';
-
-// Use predefined constants
-final port = config.get<int>(ConfigKeys.port, 3000);
-final host = config.get<String>(ConfigKeys.host, 'localhost');
-final dbUrl = config.get<String>(ConfigKeys.dbUrl);
-final jwtSecret = config.getRequired<String>(ConfigKeys.jwtSecret);
+final port = config.get<int>('port', 3000);
+final host = config.get<String>('host', 'localhost');
+final dbUrl = config.get<String>('database.url');
+final jwtSecret = config.getRequired<String>('jwt.secret');
 ```
 
-Available constants:
-- `ConfigKeys.port` - Server port
-- `ConfigKeys.host` - Server host
-- `ConfigKeys.environment` - Environment name
-- `ConfigKeys.logLevel` - Logging level
-- `ConfigKeys.dbUrl` - Database URL
-- `ConfigKeys.jwtSecret` - JWT secret key
-- `ConfigKeys.corsOrigin` - CORS origin
-- `ConfigKeys.tlsCert` - TLS certificate path
-- `ConfigKeys.tlsKey` - TLS key path
-
-## 🌍 Environment-specific Configuration
+## Environment-specific Configuration
 
 ### Development
 
@@ -296,7 +286,7 @@ if (isProduction) {
 }
 ```
 
-## 🔒 Security Considerations
+## Security Considerations
 
 ### Sensitive Values
 
@@ -333,7 +323,7 @@ void validateConfig(Configuration config) {
 }
 ```
 
-## 📝 Configuration Examples
+## Configuration Examples
 
 ### Web API Configuration
 
@@ -399,7 +389,7 @@ void validateConfig(Configuration config) {
 }
 ```
 
-## 🐛 Error Handling
+## Error Handling
 
 ### Configuration Exceptions
 
@@ -437,12 +427,12 @@ void main() async {
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[Framework Overview](harpy_framework.md)** - Using configuration with Harpy
 - **[Database System](database.md)** - Database configuration
-- **[Authentication](authentication.md)** - JWT configuration
-- **[Deployment](deployment.md)** - Production configuration
+- **[Authentication](middleware.md#authentication-middleware)** - JWT configuration
+- **[Deployment](deployment.md#dockerfile)** - Production configuration
 - **[Server Implementation](server.md)** - Server configuration
 
 ---

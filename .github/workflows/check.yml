@@ -1,0 +1,83 @@
+name: Check Harpy
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  minimum-sdk:
+    name: Minimum Dart SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.10.0'
+      - run: dart pub get
+      - run: dart analyze
+
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python3 .github/scripts/check_release.py --check-version
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed bin lib
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: bash .github/scripts/check_examples.sh
+      - run: python3 .github/scripts/check_scaffold.py
+      - run: python3 .github/scripts/check_ticket_pilot.py
+      - name: Exercise runtime MCP with the official client
+        run: |
+          client_dir=$(mktemp -d)
+          trap 'rm -rf -- "$client_dir"' EXIT
+          npm install --prefix "$client_dir" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/client@2.4.0
+          node .github/scripts/check_runtime_mcp.mjs "$client_dir"
+      - run: python3 .github/scripts/build_harpy_skill.py --check
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python3 .github/scripts/check_terminal_workspace.py
+      - name: Check whether the version needs a release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'moses-team-ru/harpy'
+        id: release
+        run: python3 .github/scripts/check_release.py
+      - name: Validate the package for publication
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/') || steps.release.outputs.tag != ''
+        run: dart pub publish --dry-run
+
+  tag:
+    name: Push release tag
+    needs: [minimum-sdk, check]
+    if: needs.check.outputs.tag != ''
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get a token for the release GitHub App
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HARPY_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HARPY_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.release-token.outputs.token }}
+      - name: Push the tag for the checked commit
+        env:
+          RELEASE_TAG: ${{ needs.check.outputs.tag }}
+        run: git push origin "${GITHUB_SHA}:refs/tags/${RELEASE_TAG}"

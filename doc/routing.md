@@ -1,8 +1,12 @@
 # Routing System
 
+[Documentation](README.md)
+
+[Basic routing](#basic-routing) · [Sub-routers](#sub-routers) · [Route middleware](#route-middleware) · [Testing](#testing-routes)
+
 Harpy's routing system provides Express.js-style URL routing with powerful parameter extraction, sub-router support, and flexible route matching. The system is designed for both simplicity in basic use cases and power in complex applications.
 
-## 🎯 Overview
+## Overview
 
 - **Express.js-style Routing** - Familiar syntax for web developers
 - **Parameter Extraction** - Automatic parsing of URL parameters
@@ -12,7 +16,7 @@ Harpy's routing system provides Express.js-style URL routing with powerful param
 - **Route Middleware** - Apply middleware to specific routes
 - **Route Groups** - Shared prefixes and middleware
 
-## 🚀 Basic Routing
+## Basic Routing
 
 ### HTTP Methods
 
@@ -97,7 +101,7 @@ app.get('/search', (req, res) {
 });
 ```
 
-## 🏗️ Advanced Routing
+## Advanced Routing
 
 ### Wildcard Routes
 
@@ -145,7 +149,7 @@ app.addRoute(Route(
 ));
 ```
 
-## 🔀 Sub-routers
+## Sub-routers
 
 ### Basic Sub-routing
 
@@ -213,6 +217,11 @@ app.mount('/admin', adminRouter);
 
 ### Router Middleware
 
+Use `Router.use` to wrap the router's matched routes. Application middleware
+runs first, followed by middleware on the parent router and mounted routers
+in registration order. A mount captures the child middleware and routes when
+called. Requests with no matching route return HTTP 404.
+
 ```dart
 // Create router with middleware
 final protectedRouter = Router();
@@ -229,26 +238,20 @@ protectedRouter.delete('/account', deleteAccount);
 app.mount('/protected', protectedRouter);
 ```
 
-## 🔧 Route Middleware
+## Route Middleware
 
 ### Route-specific Middleware
 
-```dart
-// Middleware for a single route
-app.get('/admin/dashboard',
-  [authMiddleware(), adminMiddleware()],
-  dashboardHandler
-);
+For a single route, register it on a router that has the required middleware
+and mount that router under the desired prefix.
 
-// Multiple middleware functions
-app.post('/api/upload',
-  [
-    authMiddleware(),
-    rateLimitMiddleware(limit: 10),
-    fileSizeMiddleware(maxSize: '10MB'),
-  ],
-  uploadHandler
-);
+```dart
+final dashboard = Router()
+  ..use(authMiddleware())
+  ..use(adminMiddleware())
+  ..get('/dashboard', dashboardHandler);
+
+app.mount('/admin', dashboard);
 ```
 
 ### Conditional Middleware
@@ -271,7 +274,7 @@ app.get('/api/data', (req, res) {
 });
 ```
 
-## 🎯 Route Groups
+## Route Groups
 
 ### Shared Prefixes
 
@@ -320,7 +323,7 @@ void setupAdminRoutes(Harpy app) {
 }
 ```
 
-## 🔍 Route Information
+## Route Information
 
 ### Route Inspection
 
@@ -360,7 +363,7 @@ final matchingRoutes = app.router.findAllRoutes('GET', '/users/123');
 print('Found ${matchingRoutes.length} matching routes');
 ```
 
-## 🛡️ Route Security
+## Route Security
 
 ### Parameter Validation
 
@@ -410,7 +413,7 @@ app.get('/search/:query', (req, res) {
 });
 ```
 
-## 📊 Route Performance
+## Route Performance
 
 ### Route Caching
 
@@ -456,7 +459,7 @@ app.addRoute(Route(
 ));
 ```
 
-## 🧪 Testing Routes
+## Testing Routes
 
 ### Route Testing
 
@@ -493,7 +496,7 @@ void main() {
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[HTTP Components](http.md)** - Request and Response objects
 - **[Middleware System](middleware.md)** - Route middleware

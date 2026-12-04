@@ -1,49 +1,48 @@
-// ignore_for_file: avoid-dynamic
-
 import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:harpy/src/database/database_connection.dart';
-import 'package:mysql1/mysql1.dart' as mysql;
-import 'package:talker/talker.dart';
+import 'package:mysql_client_plus/exception.dart';
+import 'package:mysql_client_plus/mysql_client_plus.dart' as mysql;
 
-/// MySQL database connection implementation using mysql1 package
+/// MySQL database connection using the native MySQL protocol.
 class MySQLAdapter implements DatabaseConnection {
   MySQLAdapter._(this.config, this._connection);
 
-  /// Factory method to create and connect a MySQL database connection
+  /// Opens a MySQL connection using the supplied configuration.
   static Future<MySQLAdapter> create(Map<String, dynamic> config) async {
-    final connectionSettings = mysql.ConnectionSettings(
-      host: config['host'] as String? ?? 'localhost',
-      port: config['port'] as int? ?? 3306,
-      user: config['username'] as String,
-      password: config['password'] as String?,
-      db: config['database'] as String,
-      useSSL: config['useSSL'] as bool? ?? false,
-      timeout: Duration(seconds: config['timeout'] as int? ?? 30),
-    );
-
-    final connection = await mysql.MySqlConnection.connect(connectionSettings);
-
-    return MySQLAdapter._(config, connection);
+    try {
+      final connection = await mysql.MySQLConnection.createConnection(
+        host: config['host'] as String? ?? 'localhost',
+        port: config['port'] as int? ?? 3306,
+        userName: config['username'] as String,
+        password: config['password'] as String? ?? '',
+        databaseName: config['database'] as String?,
+        secure: config['useSSL'] as bool? ?? true,
+        onBadCertificate: (_) => false,
+      );
+      await connection.connect(
+        timeoutMs: (config['timeout'] as int? ?? 30) * 1000,
+      );
+      return MySQLAdapter._(config, connection);
+    } on Object {
+      throw const ConnectionException('Could not connect to MySQL');
+    }
   }
 
   @override
   final Map<String, dynamic> config;
-
-  final mysql.MySqlConnection _connection;
-  bool _isConnected = true; // Already connected after creation
-
-  /// Talker instance for logging
-  final Talker _talker = Talker();
+  final mysql.MySQLConnection _connection;
+  MySQLTransaction? _transaction;
+  Future<void> _queued = Future.value();
+  Future<void>? _closing;
 
   @override
-  bool get isConnected => _isConnected;
+  bool get isConnected => _closing == null && _connection.connected;
 
   @override
   Future<void> connect() async {
-    // MySQL connection is already established in factory
-    if (!_isConnected) {
+    if (!isConnected) {
       throw const ConnectionException(
         'Cannot reconnect closed MySQL connection. Create a new instance.',
       );
@@ -51,177 +50,150 @@ class MySQLAdapter implements DatabaseConnection {
   }
 
   @override
-  Future<void> disconnect() async {
-    if (_isConnected) {
-      await _connection.close();
-      _isConnected = false;
-    }
+  Future<void> disconnect() => _closing ??= _close();
+
+  Future<void> _close() async {
+    await _queued;
+    if (_connection.connected) await _connection.close();
   }
 
   @override
-  Future<DatabaseResult> execute(
-    String query, [
+  Future<DatabaseResult> execute(String query, [List<Object?>? parameters]) {
+    if (_transaction != null) {
+      throw const TransactionException('Use the active MySQL transaction');
+    }
+    return _query(query, parameters);
+  }
+
+  Future<DatabaseResult> _query(String query, [List<Object?>? parameters]) {
+    final queued = _queued.then((_) => _execute(query, parameters));
+    _queued = queued.then<void>((_) {}, onError: (Object _) {});
+    return queued;
+  }
+
+  Future<DatabaseResult> _execute(
+    String query,
     List<Object?>? parameters,
-  ]) async {
-    if (!_isConnected) {
+  ) async {
+    if (!isConnected) {
       throw const ConnectionException('Database connection is not active');
     }
-
     try {
-      final List<Object?> params = parameters ?? <Object?>[];
-
-      final mysql.Results results = await _connection.query(query, params);
-
+      final mysql.IResultSet result;
+      if (parameters == null || parameters.isEmpty) {
+        result = await _connection.execute(query);
+      } else {
+        final statement = await _connection.prepare(query);
+        try {
+          result = await statement.execute(parameters);
+        } finally {
+          if (isConnected) await statement.deallocate();
+        }
+      }
+      final id = result.lastInsertID;
       return MySQLResult(
-        affectedRows: results.affectedRows ?? 0,
-        insertId: results.insertId,
-        rows: results
-            .map((row) => Map<String, dynamic>.of(_rowToMap(row)))
-            .toList(),
+        affectedRows: result.affectedRows.toInt(),
+        insertId: id == BigInt.zero
+            ? null
+            : id.isValidInt
+            ? id.toInt()
+            : id,
+        rows: [for (final row in result.rows) row.typedAssoc()],
       );
-    } catch (e, stackTrace) {
-      Error.throwWithStackTrace(
-        QueryException('Query execution failed: $e', details: <String, dynamic>{
-          'query': query,
-          'parameters': parameters,
-        }),
-        stackTrace,
+    } on MySQLServerException catch (error) {
+      throw QueryException(
+        'MySQL rejected the query',
+        code: error.errorCode.toString(),
       );
+    } on Object {
+      throw const QueryException('MySQL query failed');
     }
   }
 
   @override
   Future<DatabaseTransaction?> beginTransaction() async {
-    if (!_isConnected) {
-      throw const ConnectionException('Database connection is not active');
+    if (_transaction != null) {
+      throw const TransactionException('A MySQL transaction is already active');
     }
-
-    await _connection.query('START TRANSACTION');
-    return MySQLTransaction._(_connection);
+    final transaction = MySQLTransaction._(this);
+    _transaction = transaction;
+    try {
+      await _query('START TRANSACTION');
+      return transaction;
+    } on Object {
+      _transaction = null;
+      rethrow;
+    }
   }
 
   @override
   Future<bool> ping() async {
-    if (!_isConnected) return false;
-
+    if (!isConnected || _transaction != null) return false;
     try {
-      await _connection.query('SELECT 1');
+      await execute('SELECT 1');
       return true;
-    } on Exception catch (e) {
-      _talker.error('MySQL ping failed: $e');
+    } on DatabaseException {
       return false;
     }
   }
 
   @override
   Future<Map<String, dynamic>> getDatabaseInfo() async {
-    final versionResult =
-        await _connection.query('SELECT VERSION() as version');
-    final tablesResult = await _connection.query(
-      'SHOW TABLES FROM ${config['database']}',
-    );
-
-    return <String, dynamic>{
+    final version = await execute('SELECT VERSION() AS version');
+    final tables = await execute('SHOW TABLES');
+    return {
       'type': 'mysql',
-      'version': versionResult.firstOrNull?.firstOrNull,
+      'version': version.firstRow?['version'],
       'host': config['host'],
       'database': config['database'],
-      'tables': tablesResult.map((row) => row.firstOrNull).toList(),
-      'connected': _isConnected,
+      'tables': [for (final row in tables.rows) row.values.firstOrNull],
+      'connected': isConnected,
     };
-  }
-
-  /// Convert MySQL row to Map
-  Map<String, dynamic> _rowToMap(mysql.ResultRow row) {
-    final Map<String, dynamic> map = <String, dynamic>{};
-    for (int i = 0; i < row.fields.length; i++) {
-      // ignore: collection_methods_unrelated_type
-      map[row.fields[i].name!] = row.elementAtOrNull(i);
-    }
-    return map;
   }
 }
 
-/// MySQL transaction implementation
+/// A transaction scoped to its owning MySQL connection.
 class MySQLTransaction implements DatabaseTransaction {
-  const MySQLTransaction._(this._connection);
+  MySQLTransaction._(this._adapter);
 
-  final mysql.MySqlConnection _connection;
-
-  @override
-  bool get isActive => true; // MySQL1 doesn't expose transaction state
+  final MySQLAdapter _adapter;
+  bool _ending = false;
 
   @override
-  Future<void> commit() async {
-    if (!isActive) {
-      throw const TransactionException('Transaction is not active');
-    }
+  bool get isActive =>
+      !_ending &&
+      identical(_adapter._transaction, this) &&
+      _adapter.isConnected;
 
-    try {
-      await _connection.query('COMMIT');
-    } catch (e, stackTrace) {
-      Error.throwWithStackTrace(
-        TransactionException('Failed to commit transaction: $e'),
-        stackTrace,
-      );
-    }
-  }
+  @override
+  Future<void> commit() => _finish('COMMIT');
 
   @override
   Future<void> rollback() async {
+    if (isActive) await _finish('ROLLBACK');
+  }
+
+  Future<void> _finish(String command) async {
+    if (!isActive) {
+      throw const TransactionException('Transaction is not active');
+    }
+    _ending = true;
     try {
-      await _connection.query('ROLLBACK');
-    } catch (e, stackTrace) {
-      Error.throwWithStackTrace(
-        TransactionException('Failed to rollback transaction: $e'),
-        stackTrace,
-      );
+      await _adapter._query(command);
+    } on Object {
+      await _adapter.disconnect();
+      rethrow;
+    } finally {
+      _adapter._transaction = null;
     }
   }
 
   @override
-  Future<DatabaseResult> execute(
-    String query, [
-    List<Object?>? parameters,
-  ]) async {
+  Future<DatabaseResult> execute(String query, [List<Object?>? parameters]) {
     if (!isActive) {
       throw const TransactionException('Transaction is not active');
     }
-
-    final List<Object?> params = parameters ?? <Object?>[];
-
-    try {
-      final mysql.Results results = await _connection.query(query, params);
-
-      return MySQLResult(
-        affectedRows: results.affectedRows ?? 0,
-        insertId: results.insertId,
-        rows: results
-            .map((row) => Map<String, dynamic>.of(_rowToMap(row)))
-            .toList(),
-      );
-    } catch (e, stackTrace) {
-      Error.throwWithStackTrace(
-        QueryException(
-          'Transaction query execution failed: $e',
-          details: <String, dynamic>{
-            'query': query,
-            'parameters': parameters,
-          },
-        ),
-        stackTrace,
-      );
-    }
-  }
-
-  /// Convert MySQL row to Map
-  Map<String, dynamic> _rowToMap(mysql.ResultRow row) {
-    final Map<String, dynamic> map = <String, dynamic>{};
-    for (int i = 0; i < row.fields.length; i++) {
-      // ignore: collection_methods_unrelated_type
-      map[row.fields[i].name!] = row.elementAtOrNull(i);
-    }
-    return map;
+    return _adapter._query(query, parameters);
   }
 }
 

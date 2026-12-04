@@ -1,22 +1,30 @@
+// Query methods mutate and return the builder so callers can chain clauses.
 // ignore_for_file: avoid_returning_this
 
 import 'package:collection/collection.dart';
 
 import 'package:harpy/src/database/database_connection.dart';
 import 'package:harpy/src/database/model.dart';
+import 'package:harpy/src/database/model_registry.dart';
 
 /// Type-safe query builder for database operations
 ///
 /// Provides a fluent interface for building database queries
 /// with compile-time type safety and SQL injection protection.
 class QueryBuilder<T extends Model> {
-  /// Create a new QueryBuilder instance
-  /// [_modelType] is the model class type
-  /// [_connection] is the database connection to use
-  QueryBuilder(this._modelType, this._connection);
+  /// Creates a builder for a model type and database connection.
+  ///
+  /// Provide [modelConstructor] if the model type is not registered with
+  /// [ModelRegistry].
+  QueryBuilder(
+    this._modelType,
+    this._connection, {
+    ModelConstructor<T>? modelConstructor,
+  }) : _modelConstructor = modelConstructor;
 
   final Type _modelType;
   final DatabaseConnection _connection;
+  final ModelConstructor<T>? _modelConstructor;
   final List<String> _select = [];
   final List<String> _where = [];
   final List<Object?> _parameters = [];
@@ -247,6 +255,9 @@ class QueryBuilder<T extends Model> {
       throw ArgumentError('Insert values cannot be empty');
     }
 
+    final model = _newModel();
+    final primaryKeys = model.primaryKeys;
+    final generatedKey = primaryKeys.length == 1 ? primaryKeys.single : null;
     final columns = values.keys.toList();
     final placeholders = List.filled(columns.length, '?').join(', ');
     final insertParams = values.values.toList();
@@ -255,12 +266,14 @@ class QueryBuilder<T extends Model> {
         'INSERT INTO ${_getTableName()} (${columns.join(', ')}) VALUES ($placeholders)';
     final result = await _connection.execute(sql, insertParams);
 
-    // If there's an auto-increment ID, add it to the values
-    if (result.insertId != null) {
-      values['id'] = result.insertId;
-    }
-
-    return _mapRowToModel(values);
+    final attributes = {
+      ...values,
+      if (generatedKey != null &&
+          values[generatedKey] == null &&
+          result.insertId != null)
+        generatedKey: result.insertId,
+    };
+    return Model.fromJson<T>(attributes, () => model);
   }
 
   /// Build SELECT query
@@ -361,14 +374,12 @@ class QueryBuilder<T extends Model> {
   List<T> _mapRowsToModels(List<Map<String, dynamic>> rows) =>
       rows.map(_mapRowToModel).toList();
 
-  /// Map single database row to model instance
-  T _mapRowToModel(Map<String, Object?> row) {
-    // In a real implementation, model classes would provide factory constructors
-    // or the database adapter would handle object mapping.
-    // For now, this is a minimal implementation that works with simple test cases.
-    throw UnimplementedError('Model mapping requires either:\n'
-        '1. Model factory constructors (Model.fromMap)\n'
-        '2. Database adapter with ORM capabilities\n'
-        '3. Custom implementation in concrete QueryBuilder subclass');
+  T _mapRowToModel(Map<String, Object?> row) =>
+      Model.fromJson<T>(row, _newModel);
+
+  T _newModel() {
+    final model = _modelConstructor?.call() ?? ModelRegistry.create<T>();
+    if (model is ActiveRecord) model.connection = _connection;
+    return model;
   }
 }

@@ -1,0 +1,6 @@
+{
+  "id": "evt_harpy_fixture",
+  "object": "event",
+  "type": "payment_intent.succeeded",
+  "data": {"object": {"id": "pi_synthetic", "description": "Synthetic payment"}}
+}

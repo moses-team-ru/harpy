@@ -1,5 +1,3 @@
-// ignore_for_file: avoid-dynamic
-
 import 'dart:async';
 
 import 'package:collection/collection.dart';
@@ -28,9 +26,7 @@ class PostgreSQLAdapter implements DatabaseConnection {
         connectTimeout: Duration(
           seconds: config['connectTimeout'] as int? ?? 30,
         ),
-        queryTimeout: Duration(
-          seconds: config['queryTimeout'] as int? ?? 30,
-        ),
+        queryTimeout: Duration(seconds: config['queryTimeout'] as int? ?? 30),
       ),
     );
 
@@ -79,11 +75,10 @@ class PostgreSQLAdapter implements DatabaseConnection {
     try {
       final List<Object?> params = parameters ?? <Object?>[];
 
-      // Convert query to use PostgreSQL parameter syntax ($1, $2, etc.)
-      final pgQuery = _convertParameterSyntax(query, params.length);
-
-      final pg.Result result =
-          await _connection.execute(pgQuery, parameters: params);
+      final result = await _connection.execute(
+        _postgresQuery(query, params),
+        parameters: params,
+      );
 
       return PostgreSQLResult(
         affectedRows: result.affectedRows,
@@ -94,10 +89,10 @@ class PostgreSQLAdapter implements DatabaseConnection {
       );
     } catch (e, stackTrace) {
       Error.throwWithStackTrace(
-        QueryException('Query execution failed: $e', details: <String, dynamic>{
-          'query': query,
-          'parameters': parameters,
-        }),
+        QueryException(
+          'Query execution failed: $e',
+          details: <String, dynamic>{'query': query, 'parameters': parameters},
+        ),
         stackTrace,
       );
     }
@@ -128,8 +123,9 @@ class PostgreSQLAdapter implements DatabaseConnection {
 
   @override
   Future<Map<String, dynamic>> getDatabaseInfo() async {
-    final versionResult =
-        await _connection.execute('SELECT version() as version');
+    final versionResult = await _connection.execute(
+      'SELECT version() as version',
+    );
     final tablesResult = await _connection.execute(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
     );
@@ -139,26 +135,20 @@ class PostgreSQLAdapter implements DatabaseConnection {
       'version': versionResult.firstOrNull?.toColumnMap()['version'],
       'host': config['host'],
       'database': config['database'],
-      'tables':
-          tablesResult.map((row) => row.toColumnMap()['tablename']).toList(),
+      'tables': tablesResult
+          .map((row) => row.toColumnMap()['tablename'])
+          .toList(),
       'connected': isConnected,
     };
   }
 
-  /// Convert ? parameter syntax to PostgreSQL $1, $2, etc.
-  String _convertParameterSyntax(String query, int paramCount) {
-    String result = query;
-    for (int i = 0; i < paramCount; i++) {
-      result = result.replaceFirst('?', '\$${i + 1}');
-    }
-    return result;
-  }
-
   /// Get SSL mode from string
-  static pg.SslMode _getSslMode(String? mode) =>
-      mode?.toLowerCase() == 'disable'
-          ? pg.SslMode.disable
-          : pg.SslMode.require;
+  static pg.SslMode _getSslMode(String? mode) => switch (mode?.toLowerCase()) {
+    'disable' => pg.SslMode.disable,
+    'require' => pg.SslMode.require,
+    null || 'verify-full' => pg.SslMode.verifyFull,
+    _ => throw const ConnectionException('Unsupported PostgreSQL TLS mode'),
+  };
 }
 
 /// PostgreSQL transaction implementation
@@ -215,11 +205,10 @@ class PostgreSQLTransaction implements DatabaseTransaction {
     final List<Object?> params = parameters ?? <Object?>[];
 
     try {
-      // Convert query to use PostgreSQL parameter syntax
-      final pgQuery = _convertParameterSyntax(query, params.length);
-
-      final pg.Result result =
-          await _connection.execute(pgQuery, parameters: params);
+      final result = await _connection.execute(
+        _postgresQuery(query, params),
+        parameters: params,
+      );
 
       return PostgreSQLResult(
         affectedRows: result.affectedRows,
@@ -232,24 +221,23 @@ class PostgreSQLTransaction implements DatabaseTransaction {
       Error.throwWithStackTrace(
         QueryException(
           'Transaction query execution failed: $e',
-          details: <String, dynamic>{
-            'query': query,
-            'parameters': parameters,
-          },
+          details: <String, dynamic>{'query': query, 'parameters': parameters},
         ),
         stackTrace,
       );
     }
   }
+}
 
-  /// Convert ? parameter syntax to PostgreSQL $1, $2, etc.
-  String _convertParameterSyntax(String query, int paramCount) {
-    String result = query;
-    for (int i = 0; i < paramCount; i++) {
-      result = result.replaceFirst('?', '\$${i + 1}');
-    }
-    return result;
+final _nativeParameter = RegExp(r'\$[1-9]\d*');
+
+Object _postgresQuery(String query, List<Object?> parameters) {
+  if (parameters.isEmpty ||
+      !query.contains('?') ||
+      _nativeParameter.hasMatch(query)) {
+    return query;
   }
+  return pg.Sql.indexed(query, substitution: '?');
 }
 
 /// PostgreSQL database result implementation

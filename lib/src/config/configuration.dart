@@ -221,15 +221,25 @@ class Configuration {
       final String key = entry.key;
       final Object? value = entry.value;
 
-      if (value is Map<String, Object?>) {
-        _talker.debug('$indent$key:');
-        _printMap(value, '$indent  ');
+      if (_isSensitiveKey(key)) {
+        _talker.debug('$indent$key: [HIDDEN]');
       } else {
-        // Hide sensitive values
-        final String displayValue =
-            _isSensitiveKey(key) ? '[HIDDEN]' : value.toString();
-        _talker.debug('$indent$key: $displayValue');
+        _printValue(key, value, indent);
       }
+    }
+  }
+
+  void _printValue(String label, Object? value, String indent) {
+    if (value is Map<String, Object?>) {
+      _talker.debug('$indent$label:');
+      _printMap(value, '$indent  ');
+    } else if (value is List<Object?>) {
+      _talker.debug('$indent$label:');
+      for (final (index, item) in value.indexed) {
+        _printValue('[$index]', item, '$indent  ');
+      }
+    } else {
+      _talker.debug('$indent$label: $value');
     }
   }
 
@@ -241,36 +251,6 @@ class Configuration {
         lower.contains('token') ||
         lower.contains('auth');
   }
-}
-
-/// Common configuration keys as constants
-class ConfigKeys {
-  /// Common configuration keys
-  static const String port = 'port';
-
-  /// Common configuration keys
-  static const String host = 'host';
-
-  /// Common configuration keys
-  static const String environment = 'environment';
-
-  /// Common configuration keys
-  static const String logLevel = 'log.level';
-
-  /// Common configuration keys
-  static const String dbUrl = 'database.url';
-
-  /// Common configuration keys
-  static const String jwtSecret = 'jwt.secret';
-
-  /// Common configuration keys
-  static const String corsOrigin = 'cors.origin';
-
-  /// Common configuration keys
-  static const String tlsCert = 'tls.cert';
-
-  /// Common configuration keys
-  static const String tlsKey = 'tls.key';
 }
 
 /// Exception thrown when configuration operations fail

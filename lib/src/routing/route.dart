@@ -64,7 +64,7 @@ class Route {
   /// Handler function for this route
   final Handler handler;
 
-  /// Names of parameters in the route (e.g., ['id'] for '/users/:id')
+  /// Route parameter names, such as `['id']` for `/users/:id`.
   final List<String> paramNames;
 
   /// Compiled regex for matching the route

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:harpy/harpy.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -7,19 +6,12 @@ import 'package:test/test.dart';
 void main() {
   group('Router Edge Cases Tests', () {
     late Harpy app;
-    HttpServer? server;
-    const int testPort = 8767;
 
     setUp(() {
       app = Harpy();
     });
 
-    tearDown(() async {
-      if (server != null) {
-        await server!.close(force: true);
-      }
-      await app.close();
-    });
+    tearDown(() => app.close());
 
     test('should handle URL encoded path parameters', () async {
       app.get(
@@ -28,11 +20,11 @@ void main() {
             res.json(<String, String?>{'name': req.params['name']}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Test with URL-encoded space
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/users/John%20Doe'),
+        Uri.parse('http://127.0.0.1:$testPort/users/John%20Doe'),
       );
       expect(response1.statusCode, equals(200));
       final body1 = jsonDecode(response1.body);
@@ -40,7 +32,7 @@ void main() {
 
       // Test with URL-encoded special characters
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/users/user%40example.com'),
+        Uri.parse('http://127.0.0.1:$testPort/users/user%40example.com'),
       );
       expect(response2.statusCode, equals(200));
       final body2 = jsonDecode(response2.body);
@@ -54,17 +46,17 @@ void main() {
             res.json(<String, String>{'endpoint': 'users'}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Without trailing slash
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/users'),
+        Uri.parse('http://127.0.0.1:$testPort/api/users'),
       );
       expect(response1.statusCode, equals(200));
 
       // With trailing slash - should also work due to normalization
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/users/'),
+        Uri.parse('http://127.0.0.1:$testPort/api/users/'),
       );
       expect(response2.statusCode, equals(200));
     });
@@ -76,10 +68,10 @@ void main() {
             res.json(<String, String>{'path': 'root'}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response =
-          await http.get(Uri.parse('http://localhost:$testPort/'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/'));
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
       expect(body['path'], equals('root'));
@@ -95,11 +87,11 @@ void main() {
         }),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
         Uri.parse(
-          'http://localhost:$testPort/api/v1/users/1/posts/2/comments/3',
+          'http://127.0.0.1:$testPort/api/v1/users/1/posts/2/comments/3',
         ),
       );
 
@@ -129,20 +121,20 @@ void main() {
           ),
         );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/users'),
+        Uri.parse('http://127.0.0.1:$testPort/users'),
       );
       expect(jsonDecode(response1.body)['endpoint'], equals('list'));
 
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/users/new'),
+        Uri.parse('http://127.0.0.1:$testPort/users/new'),
       );
       expect(jsonDecode(response2.body)['endpoint'], equals('new'));
 
       final http.Response response3 = await http.get(
-        Uri.parse('http://localhost:$testPort/users/123'),
+        Uri.parse('http://127.0.0.1:$testPort/users/123'),
       );
       expect(jsonDecode(response3.body)['endpoint'], equals('show'));
       expect(jsonDecode(response3.body)['id'], equals('123'));
@@ -154,17 +146,17 @@ void main() {
         (Request req, Response res) => res.json(<String, bool>{'ok': true}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Normal request
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/test'),
+        Uri.parse('http://127.0.0.1:$testPort/api/test'),
       );
       expect(response1.statusCode, equals(200));
 
       // Request with double slashes should NOT match
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/api//test'),
+        Uri.parse('http://127.0.0.1:$testPort/api//test'),
       );
       expect(response2.statusCode, equals(404));
     });
@@ -178,10 +170,10 @@ void main() {
         return res.json(<String, Object>{'id': id, 'type': 'number'});
       });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
-        Uri.parse('http://localhost:$testPort/api/items/42'),
+        Uri.parse('http://127.0.0.1:$testPort/api/items/42'),
       );
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -201,15 +193,15 @@ void main() {
               res.json(<String, String>{'path': 'test'}),
         );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/Test'),
+        Uri.parse('http://127.0.0.1:$testPort/api/Test'),
       );
       expect(jsonDecode(response1.body)['path'], equals('Test'));
 
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/test'),
+        Uri.parse('http://127.0.0.1:$testPort/api/test'),
       );
       expect(jsonDecode(response2.body)['path'], equals('test'));
     });
@@ -221,10 +213,10 @@ void main() {
             res.json(<String, String?>{'filename': req.params['filename']}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
-        Uri.parse('http://localhost:$testPort/files/document.pdf'),
+        Uri.parse('http://127.0.0.1:$testPort/files/document.pdf'),
       );
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -244,15 +236,15 @@ void main() {
               res.json(<String, String>{'type': 'underscore'}),
         );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/some-route'),
+        Uri.parse('http://127.0.0.1:$testPort/api/some-route'),
       );
       expect(jsonDecode(response1.body)['type'], equals('hyphen'));
 
       final http.Response response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/some_route'),
+        Uri.parse('http://127.0.0.1:$testPort/api/some_route'),
       );
       expect(jsonDecode(response2.body)['type'], equals('underscore'));
     });
@@ -266,11 +258,11 @@ void main() {
         }),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
         Uri.parse(
-          'http://localhost:$testPort/search?q=test&sort=asc&limit=10&offset=0',
+          'http://127.0.0.1:$testPort/search?q=test&sort=asc&limit=10&offset=0',
         ),
       );
 
@@ -298,11 +290,11 @@ void main() {
               res.json(<String, String>{'match': 'exact'}),
         );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // The first route (with parameter) should match since it's registered first
       final http.Response response = await http.get(
-        Uri.parse('http://localhost:$testPort/api/users'),
+        Uri.parse('http://127.0.0.1:$testPort/api/users'),
       );
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -320,11 +312,11 @@ void main() {
         return res.json(<String, String>{'received': text, 'type': 'text'});
       });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // JSON content
       final http.Response response1 = await http.post(
-        Uri.parse('http://localhost:$testPort/data'),
+        Uri.parse('http://127.0.0.1:$testPort/data'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: jsonEncode(<String, String>{'key': 'value'}),
       );
@@ -334,7 +326,7 @@ void main() {
 
       // Plain text content
       final http.Response response2 = await http.post(
-        Uri.parse('http://localhost:$testPort/data'),
+        Uri.parse('http://127.0.0.1:$testPort/data'),
         headers: <String, String>{'Content-Type': 'text/plain'},
         body: 'Hello World',
       );
@@ -358,18 +350,18 @@ void main() {
               .json(<String, Object>{'method': 'POST', 'count': postCount});
         });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
-      await http.get(Uri.parse('http://localhost:$testPort/counter'));
-      await http.get(Uri.parse('http://localhost:$testPort/counter'));
+      await http.get(Uri.parse('http://127.0.0.1:$testPort/counter'));
+      await http.get(Uri.parse('http://127.0.0.1:$testPort/counter'));
       final http.Response getResp = await http.get(
-        Uri.parse('http://localhost:$testPort/counter'),
+        Uri.parse('http://127.0.0.1:$testPort/counter'),
       );
       expect(jsonDecode(getResp.body)['count'], equals(3));
 
-      await http.post(Uri.parse('http://localhost:$testPort/counter'));
+      await http.post(Uri.parse('http://127.0.0.1:$testPort/counter'));
       final http.Response postResp = await http.post(
-        Uri.parse('http://localhost:$testPort/counter'),
+        Uri.parse('http://127.0.0.1:$testPort/counter'),
       );
       expect(jsonDecode(postResp.body)['count'], equals(2));
     });
@@ -385,10 +377,10 @@ void main() {
             res.json(<String, String>{'path': 'long'}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
-        Uri.parse('http://localhost:$testPort$longPath'),
+        Uri.parse('http://127.0.0.1:$testPort$longPath'),
       );
       expect(response.statusCode, equals(200));
       expect(jsonDecode(response.body)['path'], equals('long'));
@@ -404,10 +396,10 @@ void main() {
         }),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final http.Response response = await http.get(
-        Uri.parse('http://localhost:$testPort/headers'),
+        Uri.parse('http://127.0.0.1:$testPort/headers'),
         headers: <String, String>{
           'X-Custom-Header': 'test-value',
           'Authorization': 'Bearer token123',

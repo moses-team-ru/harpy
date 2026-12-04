@@ -2,6 +2,7 @@
 .dart_tool/
 .packages/
 .copilot/
+.mimocode/
 pubspec.lock
 build/
 .pub/

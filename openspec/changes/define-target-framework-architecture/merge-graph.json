@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 1,
+  "gates": [
+    {
+      "id": "contracts-reviewed",
+      "requires": [],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "harpy-spec-plan",
+      "requires": [],
+      "changes": [
+        "define-harpy-spec"
+      ]
+    },
+    {
+      "id": "project-inspection",
+      "requires": [],
+      "changes": [
+        "inspect-project-for-agents"
+      ]
+    },
+    {
+      "id": "resource-read",
+      "requires": [
+        "project-inspection"
+      ],
+      "changes": [
+        "scaffold-agent-ready-resource"
+      ]
+    },
+    {
+      "id": "postgres-snapshots",
+      "requires": [],
+      "changes": [
+        "inspect-existing-postgresql-schema"
+      ]
+    },
+    {
+      "id": "stripe-inbox",
+      "requires": [],
+      "changes": [
+        "receive-verifiable-webhooks"
+      ]
+    },
+    {
+      "id": "local-development-tools",
+      "requires": [
+        "project-inspection"
+      ],
+      "changes": [
+        "expose-local-development-tools"
+      ]
+    },
+    {
+      "id": "application-contracts",
+      "requires": [
+        "contracts-reviewed"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "verified-principals",
+      "requires": [
+        "application-contracts"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "secret-references",
+      "requires": [
+        "contracts-reviewed"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "browser-identity",
+      "requires": [
+        "verified-principals"
+      ],
+      "changes": [
+        "generate-resource-edit-views"
+      ]
+    },
+    {
+      "id": "durable-work",
+      "requires": [
+        "application-contracts",
+        "secret-references"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "run-state",
+      "requires": [
+        "contracts-reviewed"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "runner-qualification",
+      "requires": [
+        "contracts-reviewed"
+      ],
+      "changes": [
+        "define-target-framework-architecture",
+        "run-verified-agent-tasks"
+      ]
+    },
+    {
+      "id": "standalone-verification",
+      "requires": [
+        "harpy-spec-plan",
+        "run-state",
+        "runner-qualification"
+      ],
+      "changes": [
+        "run-verified-agent-tasks"
+      ]
+    },
+    {
+      "id": "isolated-execution",
+      "requires": [
+        "standalone-verification"
+      ],
+      "changes": [
+        "run-verified-agent-tasks"
+      ]
+    },
+    {
+      "id": "versioned-skills",
+      "requires": [
+        "contracts-reviewed",
+        "local-development-tools"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "local-mcp-resources-prompts",
+      "requires": [
+        "local-development-tools",
+        "versioned-skills"
+      ],
+      "changes": [
+        "expose-local-development-tools"
+      ]
+    },
+    {
+      "id": "generated-code-upgrades",
+      "requires": [
+        "contracts-reviewed",
+        "resource-read"
+      ],
+      "changes": [
+        "define-target-framework-architecture"
+      ]
+    },
+    {
+      "id": "resource-editing",
+      "requires": [
+        "resource-read",
+        "browser-identity"
+      ],
+      "changes": [
+        "generate-resource-edit-views"
+      ]
+    },
+    {
+      "id": "resource-uploads",
+      "requires": [
+        "resource-editing",
+        "durable-work"
+      ],
+      "changes": [
+        "generate-resource-edit-views"
+      ]
+    },
+    {
+      "id": "stripe-queue-integration",
+      "requires": [
+        "stripe-inbox",
+        "durable-work"
+      ],
+      "changes": [
+        "receive-verifiable-webhooks"
+      ]
+    },
+    {
+      "id": "qualified-provider-profiles",
+      "requires": [
+        "isolated-execution",
+        "secret-references"
+      ],
+      "changes": [
+        "connect-agent-providers"
+      ]
+    },
+    {
+      "id": "coordinated-runs",
+      "requires": [
+        "qualified-provider-profiles",
+        "standalone-verification"
+      ],
+      "changes": [
+        "coordinate-agent-runs"
+      ]
+    },
+    {
+      "id": "terminal-run-evidence",
+      "requires": [
+        "run-state",
+        "isolated-execution"
+      ],
+      "changes": [
+        "add-terminal-workspace"
+      ]
+    },
+    {
+      "id": "terminal-candidate-comparison",
+      "requires": [
+        "terminal-run-evidence",
+        "coordinated-runs"
+      ],
+      "changes": [
+        "add-terminal-workspace"
+      ]
+    },
+    {
+      "id": "runtime-mcp-read",
+      "requires": [
+        "verified-principals",
+        "resource-read"
+      ],
+      "changes": [
+        "add-mcp-tool-server"
+      ]
+    },
+    {
+      "id": "runtime-mcp-resources-prompts",
+      "requires": [
+        "runtime-mcp-read"
+      ],
+      "changes": [
+        "add-mcp-tool-server"
+      ]
+    },
+    {
+      "id": "approved-actions",
+      "requires": [
+        "verified-principals",
+        "durable-work"
+      ],
+      "changes": [
+        "support-approved-agent-actions"
+      ]
+    },
+    {
+      "id": "runtime-mcp-write",
+      "requires": [
+        "runtime-mcp-read",
+        "approved-actions"
+      ],
+      "changes": [
+        "add-mcp-tool-server"
+      ]
+    },
+    {
+      "id": "release-regression-evals",
+      "requires": [
+        "standalone-verification",
+        "isolated-execution"
+      ],
+      "changes": [
+        "run-verified-agent-tasks"
+      ]
+    },
+    {
+      "id": "paired-agent-pilots",
+      "requires": [
+        "coordinated-runs",
+        "release-regression-evals",
+        "resource-editing",
+        "postgres-snapshots",
+        "versioned-skills"
+      ],
+      "changes": [
+        "scaffold-agent-ready-resource",
+        "inspect-existing-postgresql-schema",
+        "run-verified-agent-tasks"
+      ]
+    }
+  ]
+}

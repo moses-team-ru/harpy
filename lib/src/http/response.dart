@@ -1,3 +1,4 @@
+// Keep the fluent status and header setters chainable.
 // ignore_for_file: avoid_returning_this
 
 import 'dart:convert';
@@ -101,32 +102,32 @@ class Response {
   }
 
   /// Common status code helpers
-  /// OK status [200]
+  /// OK status `200`.
   shelf.Response ok(Object? data) => json(data, statusCode: 200);
 
-  /// Created status [201]
+  /// Created status `201`.
   shelf.Response created(Object? data) => json(data, statusCode: 201);
 
-  /// No Content status [204]
+  /// No Content status `204`.
   shelf.Response noContent() => empty(statusCode: 204);
 
-  /// Bad Request status [400]
+  /// Bad Request status `400`.
   shelf.Response badRequest(Object? error) => json(error, statusCode: 400);
 
-  /// Unauthorized status [401]
+  /// Unauthorized status `401`.
   shelf.Response unauthorized(Object? error) => json(error, statusCode: 401);
 
-  /// Forbidden status [403]
+  /// Forbidden status `403`.
   shelf.Response forbidden(Object? error) => json(error, statusCode: 403);
 
-  /// Not Found status [404]
+  /// Not Found status `404`.
   shelf.Response notFound(Object? error) => json(error, statusCode: 404);
 
-  /// Method Not Allowed status [405]
+  /// Method Not Allowed status `405`.
   shelf.Response methodNotAllowed(Object? error) =>
       json(error, statusCode: 405);
 
-  /// Internal Server Error status [500]
+  /// Internal Server Error status `500`.
   shelf.Response internalServerError(Object? error) =>
       json(error, statusCode: 500);
 

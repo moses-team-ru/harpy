@@ -1,3 +1,5 @@
+// Mount patterns are normalized in place, and malformed request arguments
+// are converted to HTTP errors at the routing boundary.
 // ignore_for_file: parameter_assignments, avoid_catching_errors
 
 import 'package:harpy/harpy.dart';
@@ -10,12 +12,17 @@ import 'package:talker/talker.dart';
 class Router {
   final List<Route> _routes = <Route>[];
   final List<shelf.Middleware> _middlewares = <shelf.Middleware>[];
+  final _mountedMiddleware = <Route, List<shelf.Middleware>>{};
+  final _routeHandlers = <Route, shelf.Handler>{};
 
   /// Talker instance for logging
   final Talker _talker = Talker();
 
   /// Add middleware to the router
-  void use(shelf.Middleware middleware) => _middlewares.add(middleware);
+  void use(shelf.Middleware middleware) {
+    _middlewares.add(middleware);
+    _routeHandlers.clear();
+  }
 
   /// Add a GET route
   void get(String pattern, Handler handler) =>
@@ -70,9 +77,18 @@ class Router {
 
   /// Add a sub-router with a prefix
   void mount(String prefix, Router subrouter) {
-    for (final Route route in subrouter._routes) {
+    for (final route in subrouter.routes) {
       final String newPattern = _combinePaths(prefix, route.pattern);
-      _routes.add(Route.fromPattern(route.method, newPattern, route.handler));
+      final mounted = Route.fromPattern(
+        route.method,
+        newPattern,
+        route.handler,
+      );
+      _routes.add(mounted);
+      _mountedMiddleware[mounted] = [
+        ...subrouter._middlewares,
+        ...?subrouter._mountedMiddleware[route],
+      ];
     }
   }
 
@@ -83,70 +99,67 @@ class Router {
   }
 
   /// Convert router to Shelf handler
-  shelf.Handler toHandler() => (shelf.Request request) async {
-        final String method = request.method;
-        // Use requestedUri.path instead of url.path to get the path with leading slash
-        String path = request.requestedUri.path;
+  shelf.Handler toHandler() => (shelf.Request request) {
+    final method = request.method;
+    final path = _normalizedPath(request);
+    for (final route in _routes) {
+      if (route.matches(method, path)) {
+        final handler = _routeHandlers.putIfAbsent(
+          route,
+          () => _routeHandler(route),
+        );
+        return handler(request);
+      }
+    }
+    return shelf.Response.notFound('Route not found: $method $path');
+  };
 
-        // Normalize path to remove trailing slash (except for root path)
-        if (path != '/' && path.endsWith('/')) {
-          path = path.substring(0, path.length - 1);
-        }
+  String _normalizedPath(shelf.Request request) {
+    final path = request.requestedUri.path;
+    return path != '/' && path.endsWith('/')
+        ? path.substring(0, path.length - 1)
+        : path;
+  }
 
-        // Find matching route
-        for (final Route route in _routes) {
-          if (route.matches(method, path)) {
-            // Extract route parameters
-            final Map<String, String> params = route.extractParams(path);
+  shelf.Handler _routeHandler(Route route) {
+    final middlewares = [..._middlewares, ...?_mountedMiddleware[route]];
+    shelf.Handler handler = (request) => _dispatchRoute(route, request);
+    for (final middleware in middlewares.reversed) {
+      handler = middleware(handler);
+    }
+    return handler;
+  }
 
-            // Create Harpy request and add parameters
-            final Request req = Request(request);
-            for (final MapEntry<String, String> entry in params.entries) {
-              req.addParam(entry.key, entry.value);
-            }
+  Future<shelf.Response> _dispatchRoute(
+    Route route,
+    shelf.Request request,
+  ) async {
+    final params = route.extractParams(_normalizedPath(request));
+    final req = Request(request);
+    params.forEach(req.addParam);
+    final res = Response();
 
-            // Create response
-            final Response res = Response();
-
-            try {
-              final result = await route.handler(req, res);
-
-              // Handle different return types
-              if (result is shelf.Response) {
-                return result;
-              } else if (result != null) {
-                return res.json(result);
-              }
-              return res.empty();
-            } on FormatException catch (error) {
-              _talker.error('Format error in route handler: $error');
-              return res.badRequest(<String, String>{
-                'error': 'Bad Request',
-                'message': error.message,
-              });
-            } on ArgumentError catch (error) {
-              _talker.error('Argument error in route handler: $error');
-              return res.badRequest(<String, dynamic>{
-                'error': 'Bad Request',
-                'message': error.message,
-              });
-            } on Exception catch (error, stackTrace) {
-              _talker
-                ..error('Error in route handler: $error')
-                ..error('Stack trace: $stackTrace');
-
-              return res.internalServerError(<String, String>{
-                'error': 'Internal server error',
-                'message': 'An unexpected error occurred',
-                'type': error.runtimeType.toString(),
-              });
-            }
-          }
-        }
-
-        // No route found
-        return shelf.Response.notFound('Route not found: $method $path');
-      };
+    try {
+      final result = await route.handler(req, res);
+      if (result is shelf.Response) return result;
+      return result == null ? res.empty() : res.json(result);
+    } on FormatException catch (error) {
+      _talker.error('Format error in route handler: $error');
+      return res.badRequest({'error': 'Bad Request', 'message': error.message});
+    } on ArgumentError catch (error) {
+      _talker.error('Argument error in route handler: $error');
+      return res.badRequest({'error': 'Bad Request', 'message': error.message});
+    } on Exception catch (error, stackTrace) {
+      _talker
+        ..error('Error in route handler: $error')
+        ..error('Stack trace: $stackTrace');
+      return res.internalServerError({
+        'error': 'Internal server error',
+        'message': 'An unexpected error occurred',
+        'type': error.runtimeType.toString(),
+      });
+    }
+  }
 
   /// Get all registered routes
   List<Route> get routes => List.unmodifiable(_routes);

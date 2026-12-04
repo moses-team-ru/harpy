@@ -1,5 +1,10 @@
 import 'dart:async';
 
+import 'package:harpy/src/database/adapters/mongodb_adapter.dart' as mongo;
+import 'package:harpy/src/database/adapters/mysql_adapter.dart' as mysql;
+import 'package:harpy/src/database/adapters/postgresql_adapter.dart'
+    as postgres;
+import 'package:harpy/src/database/adapters/redis_adapter.dart' as redis;
 import 'package:harpy/src/database/adapters/sqlite_adapter.dart' as sqlite;
 import 'package:harpy/src/database/database_connection.dart';
 import 'package:talker/talker.dart';
@@ -99,104 +104,97 @@ class SqliteDatabaseAdapter implements DatabaseAdapter {
 
   @override
   DatabaseConnection createConnection(Map<String, dynamic> config) =>
-      _SqliteConnectionWrapper(config);
+      _DeferredConnection(config, sqlite.SqliteAdapter.create);
 
   @override
   String get type => 'sqlite';
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
       config.containsKey('path');
 }
 
-/// Wrapper to handle async creation of SQLite connection
-class _SqliteConnectionWrapper implements DatabaseConnection {
-  _SqliteConnectionWrapper(this.config);
+class _DeferredConnection implements DatabaseConnection {
+  _DeferredConnection(this.config, this._create);
 
   @override
   final Map<String, dynamic> config;
+  final Future<DatabaseConnection> Function(Map<String, dynamic>) _create;
 
-  sqlite.SqliteAdapter? _adapter;
+  DatabaseConnection? _connection;
+  Future<DatabaseConnection>? _opening;
 
   @override
-  bool get isConnected => _adapter?.isConnected ?? false;
+  bool get isConnected => _connection?.isConnected ?? false;
 
-  @override
-  Future<void> connect() async {
-    _adapter ??= await sqlite.SqliteAdapter.create(config);
+  Future<DatabaseConnection> _resolve() async {
+    if (_connection case final connection?) return connection;
+    final opening = _opening ??= _create(config);
+    try {
+      return _connection = await opening;
+    } finally {
+      if (identical(_opening, opening)) _opening = null;
+    }
   }
 
   @override
+  Future<void> connect() async => (await _resolve()).connect();
+
+  @override
   Future<void> disconnect() async {
-    await _adapter?.disconnect();
+    final connection = _connection ?? await _opening;
+    await connection?.disconnect();
   }
 
   @override
   Future<DatabaseResult> execute(
     String query, [
     List<Object?>? parameters,
-  ]) async {
-    if (_adapter == null) {
-      await connect();
-    }
-    return _adapter!.execute(query, parameters);
-  }
+  ]) async => (await _resolve()).execute(query, parameters);
 
   @override
-  Future<DatabaseTransaction?> beginTransaction() async {
-    if (_adapter == null) {
-      await connect();
-    }
-    return _adapter!.beginTransaction();
-  }
+  Future<DatabaseTransaction?> beginTransaction() async =>
+      (await _resolve()).beginTransaction();
 
   @override
-  Future<bool> ping() async {
-    if (_adapter == null) return false;
-    return _adapter!.ping();
-  }
+  Future<bool> ping() async => await _connection?.ping() ?? false;
 
   @override
-  Future<Map<String, dynamic>> getDatabaseInfo() async {
-    if (_adapter == null) {
-      await connect();
-    }
-    return _adapter!.getDatabaseInfo();
-  }
+  Future<Map<String, dynamic>> getDatabaseInfo() async =>
+      (await _resolve()).getDatabaseInfo();
 }
 
-/// Placeholder adapters (to be implemented in separate files)
+/// PostgreSQL database adapter factory.
 class PostgreSQLAdapter implements DatabaseAdapter {
   /// Singleton instance
   const PostgreSQLAdapter();
 
   @override
-  DatabaseConnection createConnection(Map<String, dynamic> config) {
-    throw UnimplementedError('PostgreSQL adapter not implemented yet');
-  }
+  DatabaseConnection createConnection(Map<String, dynamic> config) =>
+      _DeferredConnection(config, postgres.PostgreSQLAdapter.create);
 
   @override
   String get type => 'postgresql';
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.geoSpatial,
-        DatabaseFeature.replication,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.geoSpatial,
+    DatabaseFeature.replication,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -205,28 +203,27 @@ class PostgreSQLAdapter implements DatabaseAdapter {
       config.containsKey('username');
 }
 
-/// Placeholder adapters (to be implemented in separate files)
+/// MySQL database adapter factory.
 class MySQLAdapter implements DatabaseAdapter {
   /// Singleton instance
   const MySQLAdapter();
 
   @override
-  DatabaseConnection createConnection(Map<String, dynamic> config) {
-    throw UnimplementedError('MySQL adapter not implemented yet');
-  }
+  DatabaseConnection createConnection(Map<String, dynamic> config) =>
+      _DeferredConnection(config, mysql.MySQLAdapter.create);
 
   @override
   String get type => 'mysql';
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.transactions,
-        DatabaseFeature.foreignKeys,
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.replication,
-      };
+    DatabaseFeature.transactions,
+    DatabaseFeature.foreignKeys,
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.replication,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -235,29 +232,28 @@ class MySQLAdapter implements DatabaseAdapter {
       config.containsKey('username');
 }
 
-/// Placeholder adapters (to be implemented in separate files)
+/// MongoDB database adapter factory.
 class MongoDBAdapter implements DatabaseAdapter {
   /// Singleton instance
   const MongoDBAdapter();
 
   @override
-  DatabaseConnection createConnection(Map<String, dynamic> config) {
-    throw UnimplementedError('MongoDB adapter not implemented yet');
-  }
+  DatabaseConnection createConnection(Map<String, dynamic> config) =>
+      _DeferredConnection(config, mongo.MongoDBAdapter.create);
 
   @override
   String get type => 'mongodb';
 
   @override
   Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.indexing,
-        DatabaseFeature.fullTextSearch,
-        DatabaseFeature.jsonSupport,
-        DatabaseFeature.geoSpatial,
-        DatabaseFeature.aggregation,
-        DatabaseFeature.replication,
-        DatabaseFeature.sharding,
-      };
+    DatabaseFeature.indexing,
+    DatabaseFeature.fullTextSearch,
+    DatabaseFeature.jsonSupport,
+    DatabaseFeature.geoSpatial,
+    DatabaseFeature.aggregation,
+    DatabaseFeature.replication,
+    DatabaseFeature.sharding,
+  };
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>
@@ -265,24 +261,20 @@ class MongoDBAdapter implements DatabaseAdapter {
       (config.containsKey('host') && config.containsKey('database'));
 }
 
-/// Placeholder adapters (to be implemented in separate files)
+/// Redis database adapter factory.
 class RedisAdapter implements DatabaseAdapter {
   /// Singleton instance
   const RedisAdapter();
 
   @override
-  DatabaseConnection createConnection(Map<String, dynamic> config) {
-    throw UnimplementedError('Redis adapter not implemented yet');
-  }
+  DatabaseConnection createConnection(Map<String, dynamic> config) =>
+      _DeferredConnection(config, redis.RedisAdapter.create);
 
   @override
   String get type => 'redis';
 
   @override
-  Set<DatabaseFeature> get supportedFeatures => {
-        DatabaseFeature.streaming,
-        DatabaseFeature.replication,
-      };
+  Set<DatabaseFeature> get supportedFeatures => {};
 
   @override
   bool validateConfig(Map<String, dynamic> config) =>

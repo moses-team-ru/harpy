@@ -23,14 +23,13 @@ class DatabaseMiddleware implements Middleware {
   @override
   shelf.Middleware call() =>
       (shelf.Handler innerHandler) => (shelf.Request request) async {
-            // Add database to request context
-            final updatedRequest = request.change(context: {
-              ...request.context,
-              contextKey: database,
-            });
+        // Add database to request context
+        final updatedRequest = request.change(
+          context: {...request.context, contextKey: database},
+        );
 
-            return await innerHandler(updatedRequest);
-          };
+        return await innerHandler(updatedRequest);
+      };
 }
 
 /// Extension to easily access database from request

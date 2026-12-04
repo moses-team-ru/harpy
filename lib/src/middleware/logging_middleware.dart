@@ -18,7 +18,7 @@ class LoggingMiddleware implements Middleware {
     this.logger,
   });
 
-  /// Whether to log request bodies (for POST, PUT, PATCH requests)
+  /// Whether to log bounded previews of eligible request bodies
   final bool logBody;
 
   /// Whether to log request headers
@@ -27,70 +27,92 @@ class LoggingMiddleware implements Middleware {
   /// Custom logger function (defaults to print)
   final Function(String)? logger;
 
+  static const _credentialHeaders = {
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'stripe-signature',
+    'x-api-key',
+    'x-csrf-token',
+    'baggage',
+    'referer',
+    'tracestate',
+  };
+
+  static bool _isCredentialHeader(String name) =>
+      _credentialHeaders.contains(name.toLowerCase());
+
   @override
-  shelf.Middleware call() => (shelf.Handler innerHandler) =>
-      (shelf.Request request) async {
+  shelf.Middleware call() =>
+      (shelf.Handler innerHandler) => (shelf.Request request) async {
         final startTime = DateTime.now();
         final method = request.method;
         final path = request.requestedUri.path;
-        final query = request.requestedUri.query;
-        final fullPath = query.isEmpty ? path : '$path?$query';
 
-        _log('→ $method $fullPath');
+        _log('→ $method $path');
 
         if (logHeaders) {
-          _log('  Headers: ${request.headers}');
+          final headers = {
+            for (final header in request.headers.entries)
+              header.key: _isCredentialHeader(header.key)
+                  ? '[REDACTED]'
+                  : header.value,
+          };
+          _log('  Headers: $headers');
         }
 
-        if (logBody && _hasBody(request)) {
-          try {
-            // Read body only once and create new request with it
-            final bodyBytes = await request.read().toList();
-            final bodyString =
-                utf8.decode(bodyBytes.expand((chunk) => chunk).toList());
-            _log(
-              '  Body: ${bodyString.isNotEmpty ? bodyString : '[Empty body]'}',
-            );
+        var forwardedRequest = request;
 
-            // Create new request with the body stream
-            request = request.change(
-              body: Stream.value(bodyBytes.expand((chunk) => chunk).toList()),
-            );
-          } on Exception catch (e) {
-            _log('  Body: [Error reading body: $e]');
-          }
+        if (logBody &&
+            _hasBody(request) &&
+            !request.headers.keys.any(_isCredentialHeader) &&
+            request.mimeType != 'application/x-www-form-urlencoded' &&
+            request.mimeType != 'multipart/form-data') {
+          forwardedRequest = request.change(body: _preview(request.read()));
         }
 
         try {
-          final response = await innerHandler(request);
+          final response = await innerHandler(forwardedRequest);
           final duration = DateTime.now().difference(startTime);
           final statusCode = response.statusCode;
           final statusEmoji = _getStatusEmoji(statusCode);
 
           _log(
-            '← $statusEmoji $method $fullPath - $statusCode (${duration.inMilliseconds}ms)',
+            '← $statusEmoji $method $path - $statusCode (${duration.inMilliseconds}ms)',
           );
 
           return response;
-        } catch (error, stackTrace) {
+        } on Object {
           final duration = DateTime.now().difference(startTime);
-          _log(
-            '← ❌ $method $fullPath - ERROR (${duration.inMilliseconds}ms): $error',
-          );
-
-          if (logHeaders) {
-            _log('  Stack trace: $stackTrace');
-          }
+          _log('← ❌ $method $path - ERROR (${duration.inMilliseconds}ms)');
 
           rethrow;
         }
       };
 
+  Stream<List<int>> _preview(Stream<List<int>> input) async* {
+    const limit = 4096;
+    final captured = <int>[];
+    var truncated = false;
+    await for (final chunk in input) {
+      final room = limit - captured.length;
+      if (chunk.length > room) truncated = true;
+      captured.addAll(chunk.take(room));
+      yield chunk;
+    }
+    final preview = utf8.decode(captured, allowMalformed: true);
+    _log('  Body: ${jsonEncode(preview)}${truncated ? ' [truncated]' : ''}');
+  }
+
   void _log(String message) {
-    if (logger != null) {
-      logger!(message);
-    } else {
-      Talker().debug(message);
+    try {
+      if (logger != null) {
+        logger!(message);
+      } else {
+        Talker().debug(message);
+      }
+    } on Object {
+      // Logger failure is observational and must not alter the response.
     }
   }
 
@@ -118,9 +140,8 @@ shelf.Middleware logging({
   bool logBody = false,
   bool logHeaders = false,
   Function(String)? logger,
-}) =>
-    LoggingMiddleware(
-      logBody: logBody,
-      logHeaders: logHeaders,
-      logger: logger,
-    ).call();
+}) => LoggingMiddleware(
+  logBody: logBody,
+  logHeaders: logHeaders,
+  logger: logger,
+).call();
