@@ -33,6 +33,7 @@ To try the workspace from this repository, run `dart pub get` followed by
   commit in an isolated checkout before applying it.
 - Link specifications to Kanban cards, preview files and diffs, and inspect
   databases with read-only queries.
+- Ask Codex to create Board cards and link specs through the bundled Harpy MCP.
 
 Open **Integrations** next to **Project** to choose bundled Harpy skills,
 project skills, and MCP servers. Use `/workflow` to see the four development

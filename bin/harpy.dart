@@ -199,9 +199,19 @@ void main(List<String> arguments) async {
       }
       break;
     case 'mcp':
-      final filter = arguments.elementAtOrNull(1);
-      if (arguments.length > 2 ||
-          (filter != null && !filter.startsWith('--skills='))) {
+      final options = <String, String>{};
+      for (final option in arguments.skip(1)) {
+        final equals = option.indexOf('=');
+        if (equals < 0) continue;
+        options[option.substring(0, equals)] = option.substring(equals + 1);
+      }
+      final portOption = options['--workspace-port'];
+      final port = int.tryParse(portOption ?? '');
+      if (options.length != arguments.length - 1 ||
+          options.keys.any(
+            (key) => key != '--skills' && key != '--workspace-port',
+          ) ||
+          (portOption != null && (port == null || port < 1 || port > 65535))) {
         stderr.writeln('Usage: harpy mcp [--skills=name,...]');
         exitCode = 64;
         break;
@@ -209,7 +219,8 @@ void main(List<String> arguments) async {
       await runDevelopmentMcp(
         Directory.current.path,
         packageVersion,
-        skillNames: filter?.substring('--skills='.length).split(','),
+        skillNames: options['--skills']?.split(','),
+        workspacePort: port,
       );
       break;
     case 'version':

@@ -25,6 +25,10 @@ Use `/skill <name>` to pin an enabled bundled workflow or `/skill auto` to
 return to automatic selection. The [development stages](workspace.md#develop-in-stages)
 select a skill for one turn and keep your pinned preference.
 
+With Harpy MCP enabled, Codex can list integrations and request changes to
+skills or servers for this project. Review those requests with
+[`/agent-action`](workspace.md#ask-codex-to-manage-the-workspace).
+
 ## MCP servers
 
 The bundled Harpy development server starts enabled. Add project servers

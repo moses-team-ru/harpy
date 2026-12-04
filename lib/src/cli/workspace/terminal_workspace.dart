@@ -10,6 +10,7 @@ import 'package:harpy/src/cli/workspace/agent_session.dart';
 import 'package:harpy/src/cli/workspace/candidate_git.dart';
 import 'package:harpy/src/cli/workspace/candidate_store.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
+import 'package:harpy/src/cli/workspace/workspace_control.dart';
 import 'package:harpy/src/cli/workspace/workspace_data.dart';
 import 'package:harpy/src/cli/workspace/workspace_database.dart';
 import 'package:harpy/src/cli/workspace/workspace_integrations.dart';
@@ -20,6 +21,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
+part 'workspace_agent_controls.dart';
 part 'workspace_integration_panel.dart';
 part 'workspace_candidates.dart';
 part 'workspace_preview.dart';
@@ -71,6 +73,7 @@ enum _SlashCommand {
   links('/links'),
   skill('/skill'),
   workflow('/workflow'),
+  agentAction('/agent-action'),
   integrations('/integrations'),
   board('/board'),
   add('/add'),
@@ -284,6 +287,7 @@ class _Project {
   bool candidateActionRunning = false;
   ({String id, String commit})? candidateConfirmation;
   final WorkspaceSettings settings;
+  _WorkspaceApproval? workspaceApproval;
   List<WorkspaceTask> tasks = [];
   int taskCursor = 0;
   int agentCursor = 0;
@@ -1230,6 +1234,8 @@ class _TerminalWorkspace {
         }
       case _SlashCommand.workflow:
         _runWorkflow(value);
+      case _SlashCommand.agentAction:
+        await _workspaceApprovalCommand(value);
       case _SlashCommand.board:
         _focus(_Panel.board);
       case _SlashCommand.add:
@@ -2024,6 +2030,7 @@ class _TerminalWorkspace {
     _logTurn(project, input, role: _ChatRole.user);
     var outcome = _TurnResult.failed;
     RandomAccessFile? candidateLock;
+    WorkspaceControl? workspaceControl;
     try {
       final source = project.candidateSource ?? project;
       final integrations = readWorkspaceIntegrations(
@@ -2089,6 +2096,20 @@ class _TerminalWorkspace {
       final useHarpyMcp =
           agent.executable == 'codex' &&
           enabled.any((item) => item.id == 'mcp:harpy');
+      final readOnly = stage?.readOnly ?? false;
+      if (useHarpyMcp) {
+        try {
+          workspaceControl = await WorkspaceControl.start(
+            (arguments) =>
+                _agentWorkspace(project, source, session, readOnly, arguments),
+          );
+        } on SocketException {
+          _logTurn(
+            project,
+            'Harpy workspace controls are unavailable. The MCP guidance tools are still available.',
+          );
+        }
+      }
       final context = [
         harpyWorkflow,
         if (stage != null) ...[
@@ -2119,6 +2140,10 @@ class _TerminalWorkspace {
         'Candidate metadata: ${jsonEncode(harpyProjectFacts(session.directory))}',
         if (useHarpyMcp)
           'Use the local harpy MCP tools for framework and workspace guidance when useful.',
+        if (workspaceControl != null) ...[
+          'Use harpy_workspace for requested board changes and project state. Save cards in one batch with board_save. Each card can link a Markdown spec from this candidate or the project.',
+          'Use harpy_workspace for integration, skill, and candidate requests. Pending requests are reviewed by the operator through /agent-action. Report pending actions as pending.',
+        ],
         if (agent.executable != 'codex')
           'This profile can discuss or propose changes using the supplied context. Tools are disabled.',
         '',
@@ -2143,7 +2168,8 @@ class _TerminalWorkspace {
       final status = await session.send(
         context,
         integrations: integrations,
-        readOnly: stage?.readOnly ?? false,
+        readOnly: readOnly,
+        workspaceControl: workspaceControl,
         onMessage: (message) => _logTurn(project, message),
         onReply: (message) {
           project.agentActivity = 'Preparing response';
@@ -2161,7 +2187,9 @@ class _TerminalWorkspace {
       );
       if (status == 0) outcome = _TurnResult.finished;
       if (identical(project, _project) && !project.cancelRequested) {
-        _notice = status == 0
+        _notice = source.workspaceApproval != null
+            ? 'Agent request · /agent-action to review'
+            : status == 0
             ? 'Turn finished · /candidate opens changes'
             : 'Turn failed · see session output';
       }
@@ -2181,6 +2209,7 @@ class _TerminalWorkspace {
         _notice = 'Turn failed · see session output';
       }
     } finally {
+      workspaceControl?.close();
       candidateLock?.closeSync();
       project.agentRunning = false;
       project.agentClock.stop();
@@ -2412,6 +2441,7 @@ class _TerminalWorkspace {
       (_SlashCommand.skill, '<name|auto>', 'Select a workflow'),
       (_SlashCommand.workflow, '', 'List development stages'),
       (_SlashCommand.workflow, '<stage> <request>', 'Run a development stage'),
+      (_SlashCommand.agentAction, '', 'Review an agent request'),
       (_SlashCommand.stop, '', 'Stop the active turn'),
       (_SlashCommand.candidate, '', 'Open the latest candidate'),
       (

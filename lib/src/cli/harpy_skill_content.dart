@@ -122,10 +122,13 @@ reviewable tasks and acceptance criteria.
    link acceptance scenarios to registered check IDs. Validate a committed
    manifest against its reviewed revision with `harpy spec plan`. For drafts,
    use the project's available spec validation and report checks that need a commit.
-4. Review the plan against current entry points and project rules. Give the user
-   links to the files, the first implementable task, and any decisions still open.
-   Keep edits to planning artifacts during this stage. In Harpy, the user can
-   link an accepted and committed Markdown spec to a Board card.
+4. Review the plan against current entry points and project rules. When the user
+   asks for Board cards and the managed `harpy_workspace` tool is available,
+   create them in one `board_save` call with their spec paths. Report the saved
+   card IDs. A linked draft must reach the project's committed checkout before
+   running its card. Give the user file links, the first implementable task,
+   and any decisions still open. Keep candidate edits to planning artifacts
+   during this stage.
 ''',
   'resource': '''
 # Add a Harpy HTTP resource

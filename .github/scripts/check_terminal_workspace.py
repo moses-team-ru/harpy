@@ -53,6 +53,7 @@ fi
     agent.write_text(f'#!{sys.executable}\n' + '''import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -103,7 +104,69 @@ if prompt == 'first prompt':
     print(json.dumps({'type': 'item.started', 'item': {'type': 'command_execution'}}), flush=True)
     time.sleep(0.5)
     print(json.dumps({'type': 'item.completed', 'item': {'type': 'command_execution', 'exit_code': 0}}), flush=True)
-if stage is not None:
+if prompt in ('manage board from chat', 'ticket pagination') and stage in (None, 'review'):
+    def mcp_config(key):
+        return json.loads(next(arg for arg in args if arg.startswith(key + '=')).split('=', 1)[1])
+    command = [mcp_config('mcp_servers.harpy.command'), *mcp_config('mcp_servers.harpy.args')]
+    token = mcp_config('mcp_servers.harpy.env.HARPY_WORKSPACE_TOKEN')
+    requests = [
+        {'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-11-25'}},
+        {'method': 'notifications/initialized'},
+        {'id': 2, 'method': 'tools/list'},
+    ]
+    def operation(name, data=None):
+        item = {'operation': name}
+        if data is not None:
+            item['input'] = data
+        requests.append({'id': len(requests), 'method': 'tools/call', 'params': {
+            'name': 'harpy_workspace', 'arguments': item,
+        }})
+    operation('board_list')
+    operation('candidate_status')
+    if stage is None:
+        Path(os.environ['TMPDIR'], 'workspace-control-fixture.json').write_text(
+            json.dumps({'command': command, 'token': token}),
+        )
+        spec = Path('ticket-pagination-plan.md')
+        assert spec.is_file()
+        cards = {'tasks': [
+            {'title': 'Agent pagination spec', 'spec': str(spec), 'description': 'Verify cursor scope'},
+            {'title': 'Agent pagination tests'},
+        ]}
+        operation('board_save', cards)
+        operation('board_save', cards)
+        operation('board_save', {'tasks': [{'title': 'Rollback this batch'}, {'id': 99999, 'stage': 'review'}]})
+        operation('board_save', {'tasks': [{'title': 'Invalid spec', 'spec': '../outside.md'}]})
+        operation('board_list')
+        operation('integrations_list')
+        operation('integration_request', {'id': 'harpy:resource', 'enabled': False})
+        operation('integrations_list')
+    else:
+        operation('board_save', {'tasks': [{'title': 'Read-only stage must not write'}]})
+    result = subprocess.run(
+        command, input=''.join(json.dumps({'jsonrpc': '2.0', **req}) + '\\n' for req in requests),
+        env={**os.environ, 'HARPY_WORKSPACE_TOKEN': token}, check=True, capture_output=True, text=True,
+        timeout=15,
+    )
+    responses = {item['id']: item['result'] for item in map(json.loads, result.stdout.splitlines())}
+    assert any(tool['name'] == 'harpy_workspace' for tool in responses[2]['tools'])
+    assert responses[4]['structuredContent']['id']
+    if stage is None:
+        saved = responses[5]['structuredContent']['cards']
+        assert saved == responses[6]['structuredContent']['cards']
+        assert saved[0]['spec'] == 'ticket-pagination-plan.md' and not saved[0]['specInProject']
+        assert responses[7]['isError'] and responses[8]['isError']
+        names = {card['title'] for card in responses[9]['structuredContent']['cards']}
+        assert 'Agent pagination spec' in names and 'Rollback this batch' not in names
+        assert responses[11]['structuredContent']['status'] == 'pending'
+        for ident in (10, 12):
+            assert any(row['id'] == 'harpy:resource' and row['enabled']
+                       for row in responses[ident]['structuredContent']['integrations'])
+    else:
+        assert responses[5]['isError'] and 'read-only' in responses[5]['structuredContent']['error']
+if prompt == 'manage board from chat':
+    text = 'Saved the cards and requested an integration change'
+elif stage is not None:
     text = 'Workflow fixture: ' + stage
 elif prompt == 'long reply':
     text = '\\n'.join(f'Line {i:02}: ' + '界' * 65 for i in range(40))
@@ -942,7 +1005,29 @@ void main() {{
                 assert 'mcp_servers.team-docs.enabled=true' in turn['arguments']
         assert len(stage_checkouts) == 1
         assert not (pilot / 'ticket-pagination-plan.md').exists()
+        send(b'manage board from chat\r', 'Saved the cards and requested an integration change',
+             'Agent request', '/agent-action')
+        access = json.loads((Path(temp) / 'workspace-control-fixture.json').read_text())
+        messages = [
+            {'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-11-25'}},
+            {'method': 'notifications/initialized'},
+            {'id': 2, 'method': 'tools/call', 'params': {
+                'name': 'harpy_workspace', 'arguments': {'operation': 'board_list'},
+            }},
+        ]
+        expired = subprocess.run(access['command'], env={
+            **os.environ, 'HARPY_WORKSPACE_TOKEN': access['token'],
+        }, input=''.join(json.dumps({'jsonrpc': '2.0', **msg}) + '\n' for msg in messages),
+            check=True, capture_output=True, text=True, timeout=15, cwd=pilot)
+        assert json.loads(expired.stdout.splitlines()[-1])['result']['isError']
+        send(b'/board\r', 'TASK BOARD · 2 TASKS', 'Spec file: ticket-pagination-plan.md',
+             '#1  Agent pagination spec')
+        send(b'\x1b[B', '#2  Agent pagination tests')
+        click('nav', 'Chat', '[Chat]')
+        send(b'/agent-action\r', 'Agent request', 'Disable resource (Harpy)')
+        send(b'\r', 'Integration updated')
         send(b'/integrations\r', 'SKILLS & MCP', '[x] triage')
+        assert '[ ] resource' in '\n'.join(frame_rows)
         click(None, '[x] code-review', '[ ] code-review', 'Disabled code-review')
         click('nav', 'Chat', '[Chat]')
         send(b'/workflow review ticket pagination\r', 'Enable code-review in /integrations')

@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skills, project skills, and MCP servers.
 - `/workflow` stages for brainstorming, planning specs and tasks, implementation
   with an iterative critical review, and standalone code review.
+- Managed MCP controls for batch Board updates and spec links, with operator
+  approval for integration, skill selection, and candidate requests.
 
 ### Changed
 

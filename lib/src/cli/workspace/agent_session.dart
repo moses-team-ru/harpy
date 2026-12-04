@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:harpy/src/cli/workspace/workspace_control.dart';
 import 'package:harpy/src/cli/workspace/workspace_integrations.dart';
 import 'package:path/path.dart' as path;
 
@@ -42,6 +43,7 @@ class DevelopmentSession {
     required void Function(String message) onReply,
     required void Function(String activity) onActivity,
     bool readOnly = false,
+    WorkspaceControl? workspaceControl,
   }) async {
     if (_process != null) throw StateError('A turn is already running.');
     _cancelled = false;
@@ -61,6 +63,7 @@ class DevelopmentSession {
         config,
         integrations,
         readOnly,
+        workspaceControl,
         onMessage,
         onReply,
         onActivity,
@@ -75,13 +78,18 @@ class DevelopmentSession {
     Directory? config,
     List<WorkspaceIntegration> integrations,
     bool readOnly,
+    WorkspaceControl? workspaceControl,
     void Function(String) onMessage,
     void Function(String) onReply,
     void Function(String) onActivity,
   ) async {
     final process = await Process.start(
       executable,
-      _arguments(integrations, readOnly: readOnly),
+      _arguments(
+        integrations,
+        readOnly: readOnly,
+        workspaceControl: workspaceControl,
+      ),
       workingDirectory: directory,
       includeParentEnvironment: false,
       environment: {
@@ -255,6 +263,7 @@ class DevelopmentSession {
   List<String> _arguments(
     List<WorkspaceIntegration> integrations, {
     required bool readOnly,
+    required WorkspaceControl? workspaceControl,
   }) {
     final session = _sessionId;
     final model = switch (executable) {
@@ -280,7 +289,11 @@ class DevelopmentSession {
         'sandbox_workspace_write.exclude_slash_tmp=true',
         '-c',
         'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-        ..._codexIntegrations(integrations, allowProjectMcp: !readOnly),
+        ..._codexIntegrations(
+          integrations,
+          allowProjectMcp: !readOnly,
+          workspaceControl: workspaceControl,
+        ),
         if (session != null) session,
         '-',
       ],
@@ -314,6 +327,7 @@ class DevelopmentSession {
   List<String> _codexIntegrations(
     List<WorkspaceIntegration> integrations, {
     required bool allowProjectMcp,
+    required WorkspaceControl? workspaceControl,
   }) {
     final nativeSkills = workspaceSkillPaths(directory).map(
       (file) =>
@@ -337,7 +351,11 @@ class DevelopmentSession {
       'mcp_servers.harpy.command=${jsonEncode(Platform.resolvedExecutable)}',
       if (harpyArgs != null) ...[
         '-c',
-        'mcp_servers.harpy.args=${jsonEncode([...harpyArgs, '--skills=${names.join(',')}'])}',
+        'mcp_servers.harpy.args=${jsonEncode([...harpyArgs, '--skills=${names.join(',')}', if (workspaceControl != null) '--workspace-port=${workspaceControl.port}'])}',
+        if (workspaceControl != null) ...[
+          '-c',
+          'mcp_servers.harpy.env.HARPY_WORKSPACE_TOKEN=${jsonEncode(workspaceControl.token)}',
+        ],
       ],
       for (final item in integrations.where((item) => item.server != null)) ...[
         '-c',

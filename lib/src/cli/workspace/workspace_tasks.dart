@@ -34,6 +34,15 @@ typedef WorkspaceTask = ({
   String? outcome,
 });
 
+/// An atomic board update. A supplied spec field with a null path clears it.
+typedef WorkspaceTaskPatch = ({
+  int? id,
+  String? title,
+  String? description,
+  ({String? path})? spec,
+  TaskStage? stage,
+});
+
 /// Stores the task board outside the project so tasks do not affect Git status.
 class WorkspaceBoard {
   /// Selects the state file for the canonical project root.
@@ -75,6 +84,69 @@ class WorkspaceBoard {
       outcome: null,
     ));
   });
+
+  /// Saves a batch and returns the affected cards with their assigned IDs.
+  ///
+  /// A repeated creation with the same title, description, and spec returns
+  /// the existing card. Updates by ID preserve any fields omitted by the caller.
+  ({List<WorkspaceTask> board, List<WorkspaceTask> saved}) saveBatch(
+    List<WorkspaceTaskPatch> patches,
+  ) {
+    final saved = <WorkspaceTask>[];
+    final board = _update((tasks) {
+      for (final patch in patches) {
+        if (patch.id == null) {
+          final title = patch.title;
+          if (title == null || title.isEmpty) {
+            throw const FormatException('A new card requires a title.');
+          }
+          final description = patch.description ?? '';
+          final spec = patch.spec?.path;
+          final existing = tasks
+              .where(
+                (task) =>
+                    task.title == title &&
+                    task.description == description &&
+                    task.spec == spec,
+              )
+              .firstOrNull;
+          if (existing != null) {
+            saved.add(existing);
+            continue;
+          }
+          final card = (
+            id: tasks.isEmpty ? 1 : tasks.last.id + 1,
+            title: title,
+            description: description,
+            stage: patch.stage ?? TaskStage.backlog,
+            spec: spec,
+            outcome: null as String?,
+          );
+          tasks.add(card);
+          saved.add(card);
+        } else {
+          final index = tasks.indexWhere((task) => task.id == patch.id);
+          if (index < 0) throw FormatException('Unknown card #${patch.id}.');
+          final task = tasks[index];
+          final description = patch.description ?? task.description;
+          final spec = patch.spec == null ? task.spec : patch.spec!.path;
+          final card = (
+            id: task.id,
+            title: patch.title ?? task.title,
+            description: description,
+            stage: patch.stage ?? task.stage,
+            spec: spec,
+            outcome: spec == task.spec && description == task.description
+                ? task.outcome
+                : null,
+          );
+          tasks[index] = card;
+          saved.add(card);
+        }
+      }
+    });
+    return (board: board, saved: saved);
+  }
 
   /// Updates the changed fields while retaining the card's latest stage.
   List<WorkspaceTask> edit(

@@ -64,6 +64,24 @@ the local `harpy_project`, `harpy_workflow`, and `harpy_skill` MCP tools.
 For an external MCP client, run `harpy mcp` over stdio from the project
 directory. Use `harpy inspect --json` for machine-readable project metadata.
 
+### Ask Codex to manage the workspace
+
+With the bundled Harpy MCP enabled, ask Codex to create or update Board
+cards, link specs, or move cards between columns. For example, ask it to
+“Create a Board card for each task in this spec and link the relevant file.”
+The managed `harpy_workspace` tool writes the cards to the source project's
+Board and returns their IDs. It can link a Markdown draft in the current
+candidate. Bring the spec into the project's committed checkout before
+running the linked card.
+
+Codex can list the available skills and MCP servers, read the current
+candidate's check results, and request integration changes, skill selection,
+or a candidate action. Use `/agent-action` to review the pending request and
+press Enter to approve it. Use `/agent-action reject` to dismiss it. Candidate
+apply and discard still use the normal confirmation screens. Brainstorm and
+review stages allow inspection. Standalone `harpy mcp` serves guidance and
+project inspection.
+
 ## Develop in stages
 
 Run `/workflow` to list the stages, or start with the stage your request needs.
@@ -81,7 +99,7 @@ The stage selects its bundled skill for that turn. Enable the skill in
 read-only mode with project MCP servers paused. The other profiles can
 discuss plans and reviews using the supplied context.
 
-To track the work on the Board, commit the accepted spec, create a card
+To track the work manually on the Board, commit the accepted spec, create a card
 with `/add <title>`, and link it with `/task-spec <path>`. Running a
 card gives the agent its description and committed spec. Codex also receives
 the implementation and review workflows when those skills are enabled.

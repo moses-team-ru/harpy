@@ -3,13 +3,14 @@ import 'dart:io';
 
 import 'package:harpy/src/cli/harpy_context.dart';
 import 'package:harpy/src/cli/skill_manifest.dart';
+import 'package:harpy/src/cli/workspace/workspace_control.dart';
 
 const _revision = '2025-11-25';
 const _workflowUri = 'harpy://development/workflow';
 const _projectUri = 'harpy://development/project';
 const _reviewPrompt = 'harpy_review';
 
-List<Map<String, Object>> _tools(List<String> skills) => [
+List<Map<String, Object>> _tools(List<String> skills, bool managed) => [
   {
     'name': 'harpy_project',
     'description': 'Describe the current Harpy workspace.',
@@ -36,14 +37,51 @@ List<Map<String, Object>> _tools(List<String> skills) => [
       },
       'annotations': {'readOnlyHint': true, 'openWorldHint': false},
     },
+  if (managed)
+    {
+      'name': workspaceControlToolName,
+      'description':
+          'Use the active project board, integrations, and candidate. '
+          'board_list returns cards. board_save accepts {tasks:[{id?,title?,description?,spec?,stage?}]} '
+          'and creates or updates cards as one batch. Use stages backlog, active, review, or done. '
+          'integrations_list lists skills and MCP. integration_request accepts {id,enabled}. '
+          'skill_request accepts {name} (an enabled bundled skill or auto). '
+          'candidate_status returns the active candidate and saved verification evidence. '
+          'candidate_request accepts {action} (review, verify, apply, or discard). '
+          'Requests await operator confirmation. In brainstorm and review turns use list and status operations.',
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'operation': {
+            'type': 'string',
+            'enum': [
+              'board_list',
+              'board_save',
+              'integrations_list',
+              'integration_request',
+              'skill_request',
+              'candidate_status',
+              'candidate_request',
+            ],
+          },
+          'input': {'type': 'object'},
+        },
+        'required': ['operation'],
+        'additionalProperties': false,
+      },
+      'annotations': {'readOnlyHint': false, 'openWorldHint': false},
+    },
 ];
 
-/// Serves local read-only Harpy development metadata over MCP stdio.
+/// Serves Harpy development metadata and managed workspace controls over MCP.
 Future<void> runDevelopmentMcp(
   String root,
   String version, {
   List<String>? skillNames,
+  int? workspacePort,
 }) async {
+  final token = Platform.environment['HARPY_WORKSPACE_TOKEN'];
+  final managed = workspacePort != null && token != null && token.isNotEmpty;
   final skills = harpySkillNames
       .where((name) => skillNames?.contains(name) ?? true)
       .toList();
@@ -179,7 +217,7 @@ Future<void> runDevelopmentMcp(
           });
         }
       case 'tools/list':
-        _result(id, {'tools': _tools(skills)});
+        _result(id, {'tools': _tools(skills, managed)});
       case 'tools/call':
         final params = decoded['params'];
         if (params is! Map<String, dynamic>) {
@@ -187,6 +225,23 @@ Future<void> runDevelopmentMcp(
           continue;
         }
         final arguments = params['arguments'];
+        if (managed &&
+            params['name'] == workspaceControlToolName &&
+            arguments is Map<String, dynamic>) {
+          final result = await callWorkspaceControl(
+            workspacePort,
+            token,
+            arguments,
+          );
+          _result(id, {
+            'content': [
+              {'type': 'text', 'text': jsonEncode(result)},
+            ],
+            'structuredContent': result,
+            if (result.containsKey('error')) 'isError': true,
+          });
+          continue;
+        }
         final text = switch ((params['name'], arguments)) {
           ('harpy_skill', {'name': final String name})
               when arguments is Map &&
