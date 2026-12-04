@@ -1,5 +1,9 @@
 # Harpy · Dart terminal IDE and backend framework
 
+<p align="center">
+  <img src="assets/logotype.png" alt="Harpy logo with an illustrated harpy" width="200" height="200">
+</p>
+
 Review agent changes, inspect Git and databases, and run project checks in the
 terminal. Build JSON APIs with the included Shelf-based Dart framework.
 
