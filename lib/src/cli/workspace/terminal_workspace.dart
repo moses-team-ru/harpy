@@ -15,11 +15,14 @@ import 'package:harpy/src/cli/workspace/workspace_database.dart';
 import 'package:harpy/src/cli/workspace/workspace_settings.dart';
 import 'package:harpy/src/cli/workspace/workspace_tasks.dart';
 import 'package:harpy/src/runs/run_store.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
 part 'workspace_candidates.dart';
 part 'workspace_preview.dart';
+part 'workspace_chat_links.dart';
+part 'workspace_chat_markdown.dart';
 part 'workspace_preview_syntax.dart';
 
 /// Opens Harpy's interactive workspace in the current terminal.
@@ -40,7 +43,12 @@ enum _TurnResult { finished, failed, cancelled }
 
 enum _CheckState { ready, queued, running, passed, failed, cancelled, skipped }
 
-typedef _ChatMessage = ({_ChatRole role, String text});
+typedef _ChatMessage = ({
+  _ChatRole role,
+  String text,
+  List<md.Node>? markdown,
+  String? directory,
+});
 
 enum _SlashCommand {
   project('/project'),
@@ -48,6 +56,7 @@ enum _SlashCommand {
   find('/find'),
   files('/files'),
   agents('/agents'),
+  links('/links'),
   skill('/skill'),
   board('/board'),
   add('/add'),
@@ -1220,6 +1229,8 @@ class _TerminalWorkspace {
       case _SlashCommand.checks:
         _project.checksLogOpen = false;
         _focus(_Panel.checks);
+      case _SlashCommand.links:
+        await _chatLinkCommand(value);
       case _SlashCommand.runs:
         _showRunEvidence(value);
       case _SlashCommand.refresh:
@@ -1985,7 +1996,12 @@ class _TerminalWorkspace {
         onMessage: (message) => _logTurn(project, message),
         onReply: (message) {
           project.agentActivity = 'Preparing response';
-          _logTurn(project, message, role: _ChatRole.agent);
+          _logTurn(
+            project,
+            message,
+            role: _ChatRole.agent,
+            directory: session.directory,
+          );
         },
         onActivity: (activity) {
           project.agentActivity = activity;
@@ -2049,9 +2065,15 @@ class _TerminalWorkspace {
     _Project project,
     String text, {
     _ChatRole role = _ChatRole.system,
+    String? directory,
   }) {
     if (project.conversation.length == 180) project.conversation.removeAt(0);
-    project.conversation.add((role: role, text: text));
+    project.conversation.add((
+      role: role,
+      text: text,
+      markdown: role == _ChatRole.agent ? _parseMarkdown(text) : null,
+      directory: directory,
+    ));
     if (identical(project, _project)) _draw();
   }
 
@@ -2232,6 +2254,7 @@ class _TerminalWorkspace {
     ],
     'Chat and agents': [
       (_SlashCommand.agents, '', 'Choose an agent profile'),
+      (_SlashCommand.links, '[number]', 'List or open chat links'),
       (_SlashCommand.skill, '', 'List workflows'),
       (_SlashCommand.skill, '<name|auto>', 'Select a workflow'),
       (_SlashCommand.stop, '', 'Stop the active turn'),

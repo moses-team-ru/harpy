@@ -40,7 +40,7 @@ python3 .github/scripts/check_ticket_pilot.py \
 - [ ] Run `pana` on a disposable copy of the release checkout. Review the
   analysis and dependency findings against the published 0.1.3 score, then
   run `dart pub publish --dry-run` from a clean checkout and inspect the
-  package contents. The archive should include the four README screenshots
+  package contents. The archive should include the screenshots declared in `pubspec.yaml`
   and the Harpy development skill.
 - [ ] Activate the release candidate from that checkout with
   `dart pub global activate --source path .` in an isolated pub cache.

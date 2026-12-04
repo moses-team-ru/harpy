@@ -4,9 +4,11 @@ typedef _Line = ({
   String text,
   String tone,
   List<_Cell> cells,
+  List<_LinkHit> links,
   _Panel? panel,
   void Function()? action,
 });
+typedef _LinkHit = ({int offset, int width, void Function() open});
 typedef _Cell = ({String text, String tone, int width});
 typedef _Command = ({
   String group,
@@ -51,10 +53,17 @@ _Line _line(
   String tone = '',
   _Panel? panel,
   void Function()? action,
-]) => (text: text, tone: tone, cells: const [], panel: panel, action: action);
+]) => (
+  text: text,
+  tone: tone,
+  cells: const [],
+  links: const [],
+  panel: panel,
+  action: action,
+);
 
-_Line _columns(List<_Cell> cells) =>
-    (text: '', tone: '', cells: cells, panel: null, action: null);
+_Line _columns(List<_Cell> cells, [List<_LinkHit> links = const []]) =>
+    (text: '', tone: '', cells: cells, links: links, panel: null, action: null);
 
 _Line _inputLine(
   String prefix,
@@ -70,6 +79,7 @@ _Line _inputLine(
   return (
     text: '',
     tone: '',
+    links: const [],
     cells: [
       (text: leading, tone: tone, width: used),
       (text: hint, tone: '$tone$_inputHint', width: max(0, width - used)),
@@ -315,6 +325,16 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     String cell(_Line line, int left, int columns, [String background = '']) {
       if (line.action case final action?) {
         _hit(left, row + 1, columns, 1, line.panel, action);
+      }
+      for (final link in line.links) {
+        _hit(
+          left + link.offset,
+          row + 1,
+          min(link.width, columns - link.offset),
+          1,
+          _Panel.composer,
+          link.open,
+        );
       }
       return _paint(line, columns, background);
     }
@@ -882,6 +902,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           rows.add((
             text: '',
             tone: '',
+            links: const [],
             cells: [
               (
                 text: lineIndex == 0 ? '$marker${command.syntax}' : '',
@@ -1646,6 +1667,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         );
     } else if (agent != null && project.conversation.isNotEmpty) {
       final lines = <_Line>[];
+      final links = _chatLinks(project);
       for (final message in project.conversation) {
         final (speaker, tone, background) = switch (message.role) {
           _ChatRole.user => ('You', _accent, _pane),
@@ -1663,6 +1685,26 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           continue;
         }
         final label = '$speaker · ';
+        if (message.markdown case final nodes?) {
+          lines.addAll(
+            _markdownRows(
+              nodes,
+              width,
+              speaker: _previewCell(label, '$tone$_bold'),
+              link: (target) {
+                final link = _chatLink(target, message.directory ?? project.root);
+                if (link == null) return null;
+                final number = links[link];
+                if (number == null) return null;
+                return (
+                  number: number,
+                  open: () => unawaited(_openChatLink(project, link)),
+                );
+              },
+            ),
+          );
+          continue;
+        }
         final limit = max(1, width - 4);
         final parts = const LineSplitter().convert(message.text);
         for (final (index, part) in parts.indexed) {
@@ -1699,7 +1741,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           ? ''
           : ' · ${project.conversationScroll} lines below';
       content
-        ..add(_title('AGENT CHAT$scrollLabel', _Panel.composer))
+        ..add(_title('AGENT CHAT${links.isEmpty ? '' : ' · /links'}$scrollLabel', _Panel.composer))
         ..addAll(lines.sublist(max(0, end - room), end));
       if (project.agentRunning) {
         const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];

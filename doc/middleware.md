@@ -1,8 +1,12 @@
 # Middleware System
 
+[Documentation](README.md)
+
+[Authentication](#authentication-middleware) · [Custom middleware](#custom-middleware) · [Composition](#middleware-composition)
+
 Harpy's middleware system provides a powerful way to add cross-cutting functionality to your application. Based on the Shelf middleware architecture, it allows you to process requests and responses at various stages of the HTTP pipeline.
 
-## 🎯 Overview
+## Overview
 
 Middleware in Harpy allows you to:
 - **Authenticate requests** - JWT or a custom Bearer token validator
@@ -13,7 +17,7 @@ Middleware in Harpy allows you to:
 - **Error handling** - Centralized error processing
 - **Database connections** - Automatic connection management
 
-## 🚀 Built-in Middleware
+## Built-in Middleware
 
 ### CORS Middleware
 
@@ -105,7 +109,7 @@ app.get('/users', (req, res) async {
 });
 ```
 
-## 🔧 Custom Middleware
+## Custom Middleware
 
 ### Basic Custom Middleware
 
@@ -256,7 +260,7 @@ shelf.Middleware validateJsonSchema(Map<String, dynamic> schema) {
 app.use(validateJsonSchema({'name': String, 'email': String}));
 ```
 
-## 🛡️ Security Middleware
+## Security Middleware
 
 ### Security Headers Middleware
 
@@ -320,7 +324,7 @@ dynamic sanitizeObject(dynamic obj) {
 }
 ```
 
-## 📊 Monitoring Middleware
+## Monitoring Middleware
 
 ### Request Metrics Middleware
 
@@ -384,7 +388,7 @@ app.get('/metrics', (req, res) {
 });
 ```
 
-## 🔄 Middleware Composition
+## Middleware Composition
 
 ### Middleware Pipeline
 
@@ -451,7 +455,7 @@ adminRouter.get('/users', getUsersHandler);
 app.mount('/admin', adminRouter);
 ```
 
-## 🧪 Testing Middleware
+## Testing Middleware
 
 ### Middleware Testing
 
@@ -490,7 +494,7 @@ void main() {
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[HTTP Components](http.md)** - Request and Response objects
 - **[Routing System](routing.md)** - Route-specific middleware

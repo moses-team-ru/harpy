@@ -1,27 +1,30 @@
 name: harpy
 description: >-
-  Dart terminal IDE with coding agents, Git review, and database inspection.
-  Includes a Shelf backend framework for building HTTP APIs.
+  Dart terminal IDE with coding agents, Markdown chat, Git candidate review,
+  and database inspection. Includes a Shelf backend framework for building HTTP APIs.
 version: 1.0.0
-homepage: https://moses-team.ru
 repository: https://github.com/moses-team-ru/harpy
+issue_tracker: https://github.com/moses-team-ru/harpy/issues
+documentation: https://github.com/moses-team-ru/harpy/blob/main/doc/README.md
 
 topics:
   - cli
+  - devtools
   - backend
   - http-server
-  - sqlite
   - mcp
 
 screenshots:
-  - description: Agent chat alongside project files and Git changes in the Harpy terminal workspace.
+  - description: Harpy Markdown chat with clickable source and browser links in the Beacon Desk demo.
     path: assets/screenshots/workspace.webp
-  - description: Kanban board with task stages, a linked Markdown specification, and an agent run outcome.
+  - description: Project task board with a ticket-filter card linked to its acceptance criteria.
     path: assets/screenshots/board.webp
-  - description: Syntax-highlighted YAML file preview alongside the Git change list.
+  - description: Formatted Markdown specification beside the Git change list.
     path: assets/screenshots/file-preview.webp
-  - description: Read-only SQLite query with paged ticket rows and the expanded table schema.
+  - description: Read-only SQLite query results for the Beacon Desk ticket queue.
     path: assets/screenshots/database.webp
+  - description: Passing Dart analysis and test results for a reviewed Git candidate.
+    path: assets/screenshots/checks.webp
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
@@ -33,6 +36,7 @@ dependencies:
   path: ^1.9.1
   postgres: ^3.7.0
   mime: ^2.0.0
+  markdown: ^7.3.1
   mysql_client_plus: ^0.2.0
   crypto: ^3.0.8
   mongo_dart: ^0.10.10

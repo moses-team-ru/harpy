@@ -1,4 +1,8 @@
-// Export all public APIs of the Harpy framework
+/// Shelf-based HTTP application framework for Dart.
+///
+/// Start with `Harpy` for routing and middleware. Use `Database` for
+/// persistence, `MigrationManager` for schema changes, and `Task` for
+/// scheduled application work.
 library harpy;
 
 export 'src/application/bearer_identity.dart';

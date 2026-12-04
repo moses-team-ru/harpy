@@ -7,7 +7,7 @@ route reads a `Request` and returns a `Response`.
 
 ## Getting started
 
-Follow the [quick start](../README.md#quick-start) to install Harpy and run
+Follow the [quick start](getting-started.md) to install Harpy and run
 your first API, or run one of the [repository examples](examples.md).
 For a scaffold, run `harpy create <project_name>`. The generated application
 starts from `lib/main.dart`. Its `bin/<project_name>.dart` file provides the
@@ -74,5 +74,5 @@ includes the listening socket or lifecycle.
 - [HTTP](http.md) and [routing](routing.md) cover requests, responses, and endpoint registration.
 - [Configuration](configuration.md) and [middleware](middleware.md) cover environment settings and the request pipeline.
 - [Database](database.md), [SQLite](sqlite_adapter.md), and [resource scaffolding](resource_scaffolding.md) cover persistence and generated APIs.
-- [Server lifecycle and deployment](server.md) covers logging, health checks, monitoring, and packaging.
+- [Server lifecycle](server.md) covers logging, health checks, and monitoring. See [deployment](deployment.md) for packaging.
 - [Framework runtime](framework-runtime.md) covers typed operations, authentication, forms, queues, and runtime MCP.

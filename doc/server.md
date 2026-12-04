@@ -1,8 +1,12 @@
 # Server Implementation
 
+[Documentation](README.md)
+
+[HTTP](#simple-http-server) · [HTTPS](#basic-https-setup) · [Health checks](#server-health-checks) · [Testing](#server-testing) · [Deployment](deployment.md)
+
 Harpy's server implementation provides a robust foundation for building production-ready APIs. Built on top of Dart's `shelf` package and `HttpServer`, it offers excellent performance, flexibility, and enterprise-grade features.
 
-## 🎯 Overview
+## Overview
 
 Key features of Harpy server:
 - **High Performance** - Built on Dart's efficient HTTP server
@@ -13,7 +17,7 @@ Key features of Harpy server:
 - **Connection Pooling** - Efficient resource management
 - **Request/Response Streaming** - Handle large payloads efficiently
 
-## 🚀 Basic Server Setup
+## Basic Server Setup
 
 ### Simple HTTP Server
 
@@ -67,7 +71,7 @@ void main() async {
 }
 ```
 
-## 🔒 HTTPS Configuration
+## HTTPS Configuration
 
 ### Basic HTTPS Setup
 
@@ -153,7 +157,7 @@ void startHttpsServer() async {
 }
 ```
 
-## 🔄 Server Lifecycle Management
+## Server Lifecycle Management
 
 ### Graceful Shutdown
 
@@ -227,7 +231,7 @@ void setupHealthChecks(Harpy app) {
 }
 ```
 
-## 📊 Server Monitoring
+## Server Monitoring
 
 ### Request Metrics
 
@@ -319,7 +323,7 @@ void setupPerformanceMonitoring(Harpy app) {
 }
 ```
 
-## 🏗️ Advanced Server Configuration
+## Advanced Server Configuration
 
 ### HTTP Server Options
 
@@ -380,183 +384,7 @@ shelf.Middleware timeoutMiddleware(Duration timeout) {
 app.use(timeoutMiddleware(Duration(seconds: 30)));
 ```
 
-## 🐳 Docker and Container Deployment
-
-### Dockerfile
-
-```dockerfile
-FROM dart:stable AS build
-
-# Install dependencies
-WORKDIR /app
-COPY pubspec.yaml ./
-RUN dart pub get
-
-# Copy source code
-COPY . .
-
-# Build the executable and its native libraries
-RUN dart build cli -t bin/main.dart -o /app/release
-
-# Create runtime image
-FROM scratch
-COPY --from=build /runtime/ /
-COPY --from=build /app/release/bundle/ /app/
-
-# Expose port
-EXPOSE 3000
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/app/bin/main", "--health-check"]
-
-# Start server
-ENTRYPOINT ["/app/bin/main"]
-```
-
-### Docker Compose
-
-```yaml
-version: '3.8'
-
-services:
-  harpy-api:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - PORT=3000
-      - DATABASE_URL=postgresql://user:pass@db:5432/myapp
-      - JWT_SECRET=your-secret-key
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    depends_on:
-      - db
-      - redis
-    restart: unless-stopped
-
-  db:
-    image: postgres:15
-    environment:
-      - POSTGRES_DB=myapp
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=pass
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-
-volumes:
-  postgres_data:
-```
-
-## ☁️ Cloud Deployment
-
-### Kubernetes Deployment
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: harpy-api
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: harpy-api
-  template:
-    metadata:
-      labels:
-        app: harpy-api
-    spec:
-      containers:
-      - name: harpy-api
-        image: myregistry/harpy-api:latest
-        ports:
-        - containerPort: 3000
-        env:
-        - name: PORT
-          value: "3000"
-        - name: DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: app-secrets
-              key: database-url
-        livenessProbe:
-          httpGet:
-            path: /live
-            port: 3000
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /ready
-            port: 3000
-          initialDelaySeconds: 5
-          periodSeconds: 5
-        resources:
-          requests:
-            memory: "128Mi"
-            cpu: "100m"
-          limits:
-            memory: "512Mi"
-            cpu: "500m"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: harpy-api-service
-spec:
-  selector:
-    app: harpy-api
-  ports:
-  - port: 80
-    targetPort: 3000
-  type: LoadBalancer
-```
-
-### Environment-specific Deployment
-
-```dart
-void main() async {
-  final environment = Platform.environment['ENVIRONMENT'] ?? 'development';
-  final config = Configuration.fromEnvironment();
-  
-  final app = Harpy(config: config);
-  
-  if (environment == 'production') {
-    setupProductionMiddleware(app);
-  } else if (environment == 'staging') {
-    setupStagingMiddleware(app);
-  } else {
-    setupDevelopmentMiddleware(app);
-  }
-  
-  setupRoutes(app);
-  
-  final port = config.get<int>('PORT', 3000);
-  await app.listen(host: '0.0.0.0', port: port);
-  
-  print('🚀 $environment server running on port $port');
-}
-
-void setupProductionMiddleware(Harpy app) {
-  app.enableLogging(logBody: false); // Don't log bodies in production
-  app.enableAuth(jwtSecret: app.config.getRequired('JWT_SECRET'));
-  app.use(securityHeaders());
-  app.use(rateLimitMiddleware());
-}
-```
-
-## 🧪 Testing Server Implementation
+## Testing Server Implementation
 
 ### Server Testing
 
@@ -600,13 +428,13 @@ void main() {
 }
 ```
 
-## 🔗 Related Documentation
+## Related Documentation
 
 - **[Framework Overview](harpy_framework.md)** - Basic server setup
 - **[Configuration](configuration.md)** - Server configuration
 - **[Middleware System](middleware.md)** - Server middleware
 - **[HTTP Components](http.md)** - Request/response handling
-- **[Container deployment](#dockerfile)** - Production deployment
+- **[Container deployment](deployment.md#dockerfile)** - Production deployment
 
 ---
 

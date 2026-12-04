@@ -1,35 +1,35 @@
-# Harpy Documentation
+# Harpy documentation
 
-[Harpy](../README.md) combines a terminal development workspace with a Dart
-application framework. The workspace lets you browse project files, review Git
-changes, inspect databases, and run checks.
+[Project README](../README.md) · [Changelog](../CHANGELOG.md)
 
-## Get started
+## Start here
 
-- [Quick start](../README.md#quick-start) covers installation and opening the workspace.
-- [Framework overview](harpy_framework.md) shows how to organize and test an application.
-- [Runnable examples](examples.md) covers the seven programs in `example/`.
-- [Resource scaffolding](resource_scaffolding.md) shows how to preview and generate a tenant-scoped resource.
-- [Terminal workspace commands](../README.md#workspace-commands) covers checks, candidate review, and agent workflows.
+- [Install Harpy and create a project](getting-started.md)
+- [Run an example application](examples.md)
+- [Explore the workspace in screenshots](workspace-gallery.md)
+
+## Work in the terminal
+
+- [Navigate the workspace, chat with agents, and open links](workspace.md)
+- [Review, verify, apply, or discard a Git candidate](candidates.md)
+- [Inspect databases and capture PostgreSQL schema snapshots](database-inspector.md)
 
 ## Build an application
 
-- [Configuration](configuration.md) covers environment variables, JSON files, and programmatic configuration.
-- [HTTP components](http.md) covers requests, responses, headers, and status codes.
-- [Routing](routing.md) covers parameters, sub-routers, and route matching.
-- [Middleware](middleware.md) covers CORS, [authentication](middleware.md#authentication-middleware), logging, and custom middleware.
-- [Database system](database.md) covers [adapter support](database.md#supported-databases), [migrations](database.md#applying-and-rolling-back-migrations), and the [query builder](database.md#basic-queries).
-- [SQLite adapter](sqlite_adapter.md) covers file and in-memory connections.
-- [Scheduler](scheduler.md) covers scheduled, periodic, and immediate tasks.
-- [Stripe webhooks](webhooks.md) covers signature verification and durable processing.
-- [Framework runtime](framework-runtime.md) covers typed operations, protected forms, durable jobs, approved actions, MCP, and run evidence.
+| Guide | What it covers |
+| --- | --- |
+| [Framework overview](harpy_framework.md) | Project structure and in-process HTTP testing. |
+| [Routing](routing.md) and [HTTP handling](http.md) | Routes, parameters, middleware chains, requests, and responses. |
+| [Middleware](middleware.md) and [configuration](configuration.md) | Authentication, CORS, logging, and environment-based configuration. |
+| [Database connections](database.md) and [SQLite](sqlite_adapter.md) | Supported adapters, transactions, and in-memory database tests. |
+| [ORM, query builder, and migrations](orm.md) | Models, relationships, repositories, and schema changes. |
+| [Resource scaffolding](resource_scaffolding.md) and [scheduled tasks](scheduler.md) | Generate a tenant-scoped resource or manage background tasks. |
+| [Runtime contracts](framework-runtime.md) and [Stripe webhooks](webhooks.md) | Protected forms, durable jobs, approved actions, MCP, and webhook handling. |
 
-## Test, deploy, and release
+## Operate and maintain
 
-- [Server guide](server.md) covers [HTTPS](server.md#basic-https-setup), [health checks](server.md#server-health-checks), [monitoring](server.md#request-metrics), and [container deployment](server.md#dockerfile).
-- [HTTP tests](http.md#testing-request-handling) and [database tests](database.md#in-memory-databases) show how to exercise application behavior.
-- [Security review and deployment checklist](../skills/harpy-development/references/security.md) covers credentials, isolation, and network controls.
-- [Release checklist for 1.0.0](release-1.0.0.md) covers the pilot, verification, and publication.
-- [Contributing](../CONTRIBUTING.md) covers development setup and the OpenSpec workflow.
-
-See the [public Dart exports](../lib/harpy.dart) and [OpenSpec requirements](../openspec/specs/) for the framework's public entry point and supported behavior.
+- [Configure, monitor, and test the server](server.md)
+- [Deploy with Docker or a cloud platform](deployment.md)
+- [Review security and deployment controls](../skills/harpy-development/references/security.md)
+- [Browse the published Dart API](https://pub.dev/documentation/harpy/latest/)
+- [Contribute](../CONTRIBUTING.md) or follow the [release checklist](release-1.0.0.md)

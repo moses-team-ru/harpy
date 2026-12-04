@@ -89,6 +89,23 @@ if prompt == 'first prompt':
     print(json.dumps({'type': 'item.completed', 'item': {'type': 'command_execution', 'exit_code': 0}}), flush=True)
 if prompt == 'long reply':
     text = '\\n'.join(f'Line {i:02}: ' + '界' * 65 for i in range(40))
+elif prompt == 'formatted reply':
+    Path('chat-fixture.txt').write_text('original line\\nCandidate preview line\\n')
+    text = '\\n'.join([
+        '## Formatted reply',
+        '',
+        '- **Bold title** and `inline code`',
+        '- [Candidate file](chat-fixture.txt:2)',
+        '- [Browser link](https://example.invalid/harpy)',
+        '- [Unavailable](../tracked.txt)',
+        '- [Unsupported](javascript:alert%281%29)',
+        '',
+        '> Quoted text',
+        '',
+        '```dart',
+        '  final value = 42;',
+        '```',
+    ])
 elif args[1] == 'resume':
     assert session in args
     text = 'Resumed fixture: ' + prompt
@@ -238,6 +255,10 @@ else:
         'PATH': f"{helpers}{os.pathsep}{os.environ['PATH']}",
     }
     env.pop('NO_COLOR', None)
+    browser_log = Path(temp) / 'browser-link'
+    opener = helpers / 'xdg-open'
+    opener.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TMPDIR/browser-link"\n')
+    opener.chmod(0o755)
 
     def launch(checkout=project, environment=env):
         return subprocess.Popen(cli, stdin=slave, stdout=slave, stderr=slave,
@@ -352,6 +373,23 @@ else:
         send(b'\x15', 'Send a task')
         send(b'\x1b[5~', '10 lines below', 'Line 34:')
         send(b'\x1b[6~', 'Line 39:')
+        render_offset = len(transcript)
+        send(b'formatted reply\r', '▸ Formatted reply', '• Bold title and inline code',
+                     'Candidate file [1]', 'Browser link [2]', 'Unavailable [3]',
+                     'Unsupported', '│ Quoted text', 'final value = 42;', 'Turn finished')
+        assert b'**Bold title**' not in transcript[render_offset:]
+        assert b'\x1b[1mBold' in transcript[render_offset:]
+        assert not any('Unsupported [' in line for line in frame_rows)
+        click(None, 'Candidate file', 'PREVIEW · chat-fixture.txt:2', 'Candidate preview line')
+        assert not any('original line' in line for line in frame_rows)
+        send(b'\x1b', 'AGENT CHAT')
+        send(b'/links\r', 'PREVIEW · Chat links', '[2] https://example.invalid/harpy')
+        send(b'/links 3\r', 'Chat file link is outside the workspace or unavailable')
+        send(b'/links 1\r', 'PREVIEW · chat-fixture.txt:2', 'Candidate preview line')
+        send(b'\x1b', 'AGENT CHAT')
+        if sys.platform.startswith('linux'):
+            click(None, 'Browser link', 'Opened in browser')
+            assert browser_log.read_text() == 'https://example.invalid/harpy\n'
         send(b'codex forbidden\r', 'Codex · Access denied', '403 Forbidden fixture', 'Turn failed')
         send(b'silent codex\r', 'Codex stopped responding', 'No reply or progress for 8s', 'Turn failed')
         send(b'codex reconnect\r', 'Reconnecting to provider')

@@ -1,5 +1,9 @@
 # Scheduler Middleware
 
+[Documentation](README.md)
+
+[Quick start](#quick-start) · [Task types](#task-types) · [CLI](#cli-integration) · [Troubleshooting](#troubleshooting)
+
 The Scheduler Middleware provides a powerful task scheduling system for Harpy applications. It allows you to run background tasks at regular intervals, at specific times, or execute one-time initialization tasks.
 
 ## Overview

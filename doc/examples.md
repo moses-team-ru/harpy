@@ -1,7 +1,7 @@
 # Runnable Harpy examples
 
 Run the examples from the repository root with the Dart SDK required by
-[Harpy](../README.md#quick-start).
+[Harpy](getting-started.md).
 
 ```sh
 cd example

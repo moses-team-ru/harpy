@@ -110,3 +110,24 @@ The Board view SHALL let users add cards and move them between Backlog, In progr
 #### Scenario: Move a task and reopen its project
 - **WHEN** a user moves a task to a different column and then reopens the project
 - **THEN** the task remains in the chosen column
+
+### Requirement: Render agent replies and open chat links
+
+The terminal workspace SHALL render Markdown replies with styled headings,
+lists, code, quotes and links. Links SHALL be distinguishable and available
+through mouse or keyboard without requiring terminal-specific hyperlink support.
+
+#### Scenario: Open a web link
+
+- **WHEN** the user activates an HTTP or HTTPS link in an agent reply
+- **THEN** Harpy sends the URL to the platform's default browser
+
+#### Scenario: Follow a source reference
+
+- **WHEN** the user activates a file link from an agent reply
+- **THEN** Harpy previews the file within the candidate or source workspace and starts at the referenced line if supplied
+
+#### Scenario: A reply contains an unsupported or unsafe destination
+
+- **WHEN** a link uses an unsupported URI scheme or resolves outside the workspace
+- **THEN** Harpy does not launch an application or read the file

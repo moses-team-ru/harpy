@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Render Markdown replies in agent chat and link to files and the default browser.
+- Split the README into focused guides and refresh the screenshot gallery with
+  the Beacon Desk demo.
 - Group terminal tabs by purpose and place contextual shortcuts under the
   inspector. Show the current agent operation in chat and the outcome,
   verification result, and candidate action in the footer.

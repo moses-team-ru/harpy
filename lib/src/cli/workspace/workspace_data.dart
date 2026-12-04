@@ -119,7 +119,8 @@ bool _restrictedPath(String relative) => path.split(relative).any(
           _restricted(segment) || _excludedDirectories.contains(segment),
     );
 
-String? _safeFile(String root, String relative) {
+/// Resolves an inspectable file within the selected workspace.
+String? workspaceFilePath(String root, String relative) {
   try {
     final candidate = path.normalize(path.join(root, relative));
     if (!path.isWithin(root, candidate) || _restrictedPath(relative)) {
@@ -140,26 +141,46 @@ String? _safeFile(String root, String relative) {
 String? workspaceSpecPath(String root, String filename) {
   final relative = path.relative(path.join(root, filename), from: root);
   if (path.extension(relative).toLowerCase() != '.md') return null;
-  final resolved = _safeFile(root, relative);
+  final resolved = workspaceFilePath(root, relative);
   return resolved != null && File(resolved).existsSync() ? relative : null;
 }
 
 /// Returns a bounded text preview for a file inside the workspace.
 String workspaceFilePreview(String root, String relative,
-    {bool numbered = true}) {
-  final candidate = _safeFile(root, relative);
+    {bool numbered = true, int startLine = 1}) {
+  final candidate = workspaceFilePath(root, relative);
   if (candidate == null) return 'File is unavailable for preview.';
   try {
     final file = File(candidate).openSync();
     try {
+      if (startLine > 1) {
+        // Match line numbers using a bounded scan before reading the preview.
+        var line = 1;
+        var offset = 0;
+        while (line < startLine && offset < 1024 * 1024) {
+          final block = file.readSync(8192);
+          if (block.isEmpty || block.contains(0)) break;
+          for (final byte in block) {
+            offset++;
+            if (byte == 10 && ++line == startLine) break;
+          }
+        }
+        if (line < startLine) {
+          return 'Requested line is outside the preview limit.';
+        }
+        file.setPositionSync(offset);
+      }
       final bytes = file.readSync(20000);
       if (bytes.contains(0)) return 'Binary file';
       final contents = const Utf8Decoder(allowMalformed: true).convert(bytes);
       return [
         for (final (index, line)
             in const LineSplitter().convert(contents).indexed)
-          if (numbered) '${(index + 1).toString().padLeft(4)}  $line' else line,
-        if (file.lengthSync() > bytes.length) 'Preview truncated',
+          if (numbered)
+            '${(index + startLine).toString().padLeft(4)}  $line'
+          else
+            line,
+        if (file.lengthSync() > file.positionSync()) 'Preview truncated',
       ].join('\n');
     } finally {
       file.closeSync();
@@ -171,7 +192,7 @@ String workspaceFilePreview(String root, String relative,
 
 /// Resolves a discovered database without following links outside the workspace.
 String? workspaceDatabasePath(String root, String relative) =>
-    _safeFile(root, relative);
+    workspaceFilePath(root, relative);
 
 /// Returns a repository status snapshot without refreshing remote refs.
 Future<WorkspaceGit> workspaceGit(String root) async {
