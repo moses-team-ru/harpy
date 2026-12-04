@@ -41,6 +41,11 @@ Use `/stop` to cancel a turn, `/new` to start a conversation, and
 
 ## Agent profiles and skills
 
+Open **Workspace → Integrations** to enable bundled skills, project skills,
+and MCP servers for the next agent turn. See
+[project integrations](project-integrations.md) for supported folders and
+server formats.
+
 Local mode keeps a draft and runs local checks. Harpy locates installed
 Codex, Claude Code, MiMo Code, and OpenCode executables. Codex can edit in a
 candidate checkout. The other local profiles run with tool access disabled.

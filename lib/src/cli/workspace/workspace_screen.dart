@@ -34,6 +34,7 @@ const _divider = '\x1b[38;2;100;121;148m';
 const _cardInputInset = 15;
 const _cardFormHeight = 6;
 const _bold = '\x1b[1m';
+const _brand = '\x1b[1m\x1b[38;2;172;255;230m';
 const _inputHint = '\x1b[38;2;184;190;199m';
 const _muted = '\x1b[38;2;148;163;183m';
 const _blue = '\x1b[38;2;135;192;255m';
@@ -187,6 +188,7 @@ Iterable<_Line> _checkLogRows(String raw, int width) {
 
 String _panelName(_Panel panel) => switch (panel) {
   _Panel.project => 'Project',
+  _Panel.integrations => 'Integrations',
   _Panel.composer => 'Task',
   _Panel.agents => 'Agents',
   _Panel.board => 'Board',
@@ -301,8 +303,13 @@ List<_Line> _items(
 extension _WorkspaceScreen on _TerminalWorkspace {
   void _draw() {
     if (_closed.isCompleted) return;
-    final width = max(1, stdout.terminalColumns - 1);
-    final height = max(1, stdout.terminalLines);
+    final terminalWidth = max(1, stdout.terminalColumns - 1);
+    final terminalHeight = max(1, stdout.terminalLines);
+    final framed = terminalWidth >= 106 && terminalHeight >= 20;
+    _frameLeft = framed ? 3 : 0;
+    _frameTop = framed ? 1 : 0;
+    final width = terminalWidth - 2 * _frameLeft;
+    final height = terminalHeight - 2 * _frameTop;
     final footer = height >= 8 ? 2 : 1;
     final body = max(0, height - 2 - footer);
     final wide = width >= 91;
@@ -315,11 +322,26 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     final screen = StringBuffer('\x1b[?25l');
     _hits.clear();
 
+    final frameTone = _useColor
+        ? '$_base\x1b[48;2;18;26;39m\x1b[38;2;50;67;88m'
+        : '';
     var row = 0;
+    void terminalRow(int line, String content) {
+      screen.write('\x1b[$line;1H$content\x1b[K');
+    }
+
+    if (framed) terminalRow(1, '$frameTone  ╭${'─' * width}╮  ');
     void writeRow(String content) {
       if (row >= height) return;
       row++;
-      screen.write('\x1b[$row;1H$content\x1b[K');
+      terminalRow(
+        row + _frameTop,
+        framed ? '$frameTone  │$content$frameTone│  ' : content,
+      );
+    }
+
+    void showCursor(int line, int column) {
+      screen.write('\x1b[${line + _frameTop};${column + _frameLeft}H\x1b[?25h');
     }
 
     String cell(_Line line, int left, int columns, [String background = '']) {
@@ -352,7 +374,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     writeRow(
       _paint(
         _columns([
-          (text: '  H A R P Y', tone: '$_surface$_accent$_bold', width: 13),
+          (text: '  H A R P Y', tone: '$_surface$_brand', width: 13),
           (
             text: '  ${_project.name}',
             tone: '$_surface$_bold',
@@ -402,7 +424,8 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               _Panel.agents ||
               _Panel.board ||
               _Panel.checks ||
-              _Panel.query => _primary(width, body, 1),
+              _Panel.query ||
+              _Panel.integrations => _primary(width, body, 1),
               _Panel.git || _Panel.database => _inspector(_panel, width, body),
             };
       for (var index = 0; index < body; index++) {
@@ -419,6 +442,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         ),
       );
     }
+    if (framed) terminalRow(terminalHeight, '$frameTone  ╰${'─' * width}╯  ');
     screen.write('\x1b[0m');
     if (!_paletteOpen && !_helpOpen && body >= 5) {
       if (_panel == _Panel.composer &&
@@ -426,14 +450,14 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               _project.composer.text.isNotEmpty)) {
         final window = _inputWindow(_project.composer, max(1, centerWidth - 4));
         final column = min(width, centerLeft + 4 + window.cursor);
-        screen.write('\x1b[${body + 1};${column}H\x1b[?25h');
+        showCursor(body + 1, column);
       } else if ((_panel, _databaseInput) case (
         _Panel.query,
         final input?,
       ) when _project.connectionForm?.portCursor == null) {
         final window = _inputWindow(input, max(1, centerWidth - 4));
         final column = min(width, centerLeft + 4 + window.cursor);
-        screen.write('\x1b[4;${column}H\x1b[?25h');
+        showCursor(4, column);
       } else if (editor != null && body >= _cardFormHeight) {
         final window = _inputWindow(
           editor.input,
@@ -441,7 +465,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         );
         final column = min(width, centerLeft + _cardInputInset + window.cursor);
         final line = body - 2 + editor.field.index;
-        screen.write('\x1b[$line;${column}H\x1b[?25h');
+        showCursor(line, column);
       } else {
         screen.write('\x1b[?25l');
       }
@@ -453,7 +477,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
 
   String _navigation(int width, {required bool wide}) {
     final groups = {
-      'Workspace': [_Panel.project],
+      'Workspace': [_Panel.project, _Panel.integrations],
       'Work': [_Panel.composer, _Panel.agents, _Panel.board, _Panel.checks],
       'Inspect': [
         _Panel.git,
@@ -637,8 +661,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
               'Enter  Open file',
               '←  Parent directory',
               'a  Attach file',
+              'i  Integrations',
             ],
-            _Panel.project => ['↑↓  Select project', 'Enter  Switch project'],
+            _Panel.project => ['↑↓  Select project', 'Enter  Switch project', 'i  Integrations'],
+            _Panel.integrations => ['↑↓  Select integration', 'Space / Enter  Toggle', 'Esc  Return to project'],
             _Panel.agents => ['↑↓  Select profile', 'Enter  Apply profile'],
             _Panel.board when _project.cardEditor != null => [
               if (_project.cardEditor?.field == _CardField.spec)
@@ -716,10 +742,10 @@ extension _WorkspaceScreen on _TerminalWorkspace {
   ) {
     if (width <= 0 || height <= 0) return;
     _hits.add((
-      top: top,
-      bottom: top + height - 1,
-      left: left,
-      right: left + width - 1,
+      top: top + _frameTop,
+      bottom: top + _frameTop + height - 1,
+      left: left + _frameLeft,
+      right: left + _frameLeft + width - 1,
       panel: panel,
       action: action,
     ));
@@ -731,6 +757,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     if (_helpOpen) return _hints(expanded: true);
     if (_paletteOpen) return _palette(width, height);
     return switch (_primaryPanel) {
+      _Panel.integrations => _integrationView(width, height),
       _Panel.agents => _agentList(height),
       _Panel.board => _boardView(width, height, left),
       _Panel.checks => _checksView(width, height, left),
@@ -1775,7 +1802,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
           _Panel.composer,
         ),
       );
-      final art = startupMark(columns: width, rows: bodyHeight);
+      final art = startupMark(columns: min(width, 44), rows: min(bodyHeight, 17));
       if (art != 'HARPY') {
         final lines = art.split('\n');
         final artWidth = lines.map((line) => line.length).reduce(max);

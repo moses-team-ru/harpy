@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:harpy/src/cli/workspace/workspace_integrations.dart';
 import 'package:path/path.dart' as path;
 
 /// A process-backed development session in a separate Git worktree.
@@ -20,6 +21,7 @@ class DevelopmentSession {
 
   Process? _process;
   String? _sessionId;
+  String? _integrationRevision;
   bool _cancelled = false;
   Completer<int>? _interrupted;
 
@@ -35,17 +37,32 @@ class DevelopmentSession {
   /// Starts or continues a native provider session with a prompt on stdin.
   Future<int> send(
     String prompt, {
+    required List<WorkspaceIntegration> integrations,
     required void Function(String message) onMessage,
     required void Function(String message) onReply,
     required void Function(String activity) onActivity,
   }) async {
     if (_process != null) throw StateError('A turn is already running.');
     _cancelled = false;
+    final revision = jsonEncode([
+      for (final item in integrations.where((item) => item.enabled))
+        [item.id, item.preference],
+    ]);
+    // A native conversation must not retain context for a disabled skill.
+    if (_integrationRevision != revision) _sessionId = null;
+    _integrationRevision = revision;
     final config = executable == 'mimo' || executable == 'opencode'
         ? Directory.systemTemp.createTempSync('harpy-provider-config-')
         : null;
     try {
-      return await _send(prompt, config, onMessage, onReply, onActivity);
+      return await _send(
+        prompt,
+        config,
+        integrations,
+        onMessage,
+        onReply,
+        onActivity,
+      );
     } finally {
       if (config != null) config.deleteSync(recursive: true);
     }
@@ -54,13 +71,14 @@ class DevelopmentSession {
   Future<int> _send(
     String prompt,
     Directory? config,
+    List<WorkspaceIntegration> integrations,
     void Function(String) onMessage,
     void Function(String) onReply,
     void Function(String) onActivity,
   ) async {
     final process = await Process.start(
       executable,
-      _arguments(),
+      _arguments(integrations),
       workingDirectory: directory,
       includeParentEnvironment: false,
       environment: {
@@ -219,7 +237,7 @@ class DevelopmentSession {
         '${status != null && message.isNotEmpty ? '\nProcess exited with status $status.' : ''}';
   }
 
-  List<String> _arguments() {
+  List<String> _arguments(List<WorkspaceIntegration> integrations) {
     final session = _sessionId;
     final model = switch (executable) {
       'mimo' => Platform.environment['HARPY_MIMO_MODEL'],
@@ -244,12 +262,7 @@ class DevelopmentSession {
           'sandbox_workspace_write.exclude_slash_tmp=true',
           '-c',
           'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-          if (_mcpArguments() case final args?) ...[
-            '-c',
-            'mcp_servers.harpy.command=${jsonEncode(Platform.resolvedExecutable)}',
-            '-c',
-            'mcp_servers.harpy.args=${jsonEncode(args)}',
-          ],
+          ..._codexIntegrations(integrations),
           if (session != null) session,
           '-',
         ],
@@ -278,6 +291,47 @@ class DevelopmentSession {
         ],
       _ => throw const FormatException('Unsupported development provider.'),
     };
+  }
+
+  List<String> _codexIntegrations(List<WorkspaceIntegration> integrations) {
+    final nativeSkills = workspaceSkillPaths(directory).map(
+      (file) =>
+          '{path=${jsonEncode(path.join(directory, file))},enabled=false}',
+    );
+    final enabled = integrations.where((item) => item.enabled);
+    final names = enabled
+        .where((item) => item.bundled && !item.isMcp)
+        .map((item) => item.name);
+    final harpyArgs = enabled.any((item) => item.id == 'mcp:harpy')
+        ? _mcpArguments()
+        : null;
+    return [
+      '-c',
+      'skills.include_instructions=false',
+      '-c',
+      'skills.config=[${nativeSkills.join(',')}]',
+      '-c',
+      'mcp_servers.harpy.enabled=${harpyArgs != null}',
+      '-c',
+      'mcp_servers.harpy.command=${jsonEncode(Platform.resolvedExecutable)}',
+      if (harpyArgs != null) ...[
+        '-c',
+        'mcp_servers.harpy.args=${jsonEncode([...harpyArgs, '--skills=${names.join(',')}'])}',
+      ],
+      for (final item in integrations.where((item) => item.server != null)) ...[
+        '-c',
+        'mcp_servers.${item.name}.enabled=${item.enabled}',
+        if (item.enabled)
+          for (final option in item.server!.entries) ...[
+            '-c',
+            'mcp_servers.${item.name}.${option.key}=${jsonEncode(option.value)}',
+          ]
+        else ...[
+          '-c',
+          'mcp_servers.${item.name}.command=${jsonEncode(Platform.resolvedExecutable)}',
+        ],
+      ],
+    ];
   }
 
   List<String>? _mcpArguments() {

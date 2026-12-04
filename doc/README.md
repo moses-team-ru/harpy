@@ -11,6 +11,7 @@
 ## Work in the terminal
 
 - [Navigate the workspace, chat with agents, and open links](workspace.md)
+- [Manage per-project skills and MCP servers](project-integrations.md)
 - [Review, verify, apply, or discard a Git candidate](candidates.md)
 - [Inspect databases and capture PostgreSQL schema snapshots](database-inspector.md)
 

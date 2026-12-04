@@ -77,6 +77,10 @@ if prompt == 'codex reconnect':
 if prompt == 'wait for stop':
     print(json.dumps({'type': 'item.started', 'item': {'type': 'command_execution'}}), flush=True)
     time.sleep(30)
+if prompt.startswith('integrations '):
+    Path(os.environ['TMPDIR'], f'{prompt}.json').write_text(json.dumps({
+        'arguments': args, 'context': context,
+    }))
 if prompt == 'first prompt':
     time.sleep(0.3)
     mcp_command = next(arg for arg in args if arg.startswith('mcp_servers.harpy.command='))
@@ -292,6 +296,11 @@ else:
                 if not lines or int(lines[-1][0]) != terminal_rows:
                     continue
                 parsed = [ansi.sub('', line) for _, line in lines]
+                # Hide outer rails in pane assertions while preserving mouse columns.
+                parsed = [
+                    '   ' + line[3:-3] + '   ' if line.startswith('  │') and line.endswith('│  ') else line
+                    for line in parsed
+                ]
                 output = '\n'.join(parsed)
                 if all(e in output for e in expected):
                     frame_rows[:] = parsed
@@ -320,7 +329,14 @@ else:
             transcript.extend(data)
         assert proc.wait(timeout=1) == 0
 
+    def navigation_row():
+        return 3 if frame_rows[0].lstrip().startswith('╭') else 2
+
     def click(row, label, *expected):
+        if row == 'nav':
+            row = navigation_row()
+        elif isinstance(row, int):
+            row += navigation_row() - 2
         if row is None:
             row = next(index for index, line in enumerate(frame_rows, 1) if label in line)
         column = frame_rows[row - 1].index(label) + 1
@@ -330,19 +346,25 @@ else:
         until('Workspace', 'Work', 'Inspect', 'WORKSPACES', 'PROJECT FILES',
               'GIT', 'main', 'tracked.txt', f'v{version}', 'Draft a task',
               '1 local DB', 'Local · Draft mode', 'Checks: not run', 'KEYBOARD SHORTCUTS')
-        sidebar_start = frame_rows[2].rindex('│')
+        nav = navigation_row()
+        assert nav == 3 and frame_rows[-1].lstrip().startswith('╰')
+        sidebar_start = frame_rows[nav].rindex('│')
+        tabs = frame_rows[nav - 1]
+        assert tabs.index('Project') < tabs.index('Integrations') < tabs.index('Work  ')
+        assert not any('[Integrations]' in line for line in frame_rows[nav:])
         assert all(line.index('KEYBOARD SHORTCUTS') > sidebar_start
                    for line in frame_rows if 'KEYBOARD SHORTCUTS' in line)
         assert not any('^P Commands' in line or '^D Quit' in line for line in frame_rows[-2:])
         assert b'\x1b[?1049h' in transcript
         assert 'H A R P Y' in ansi.sub('', transcript.decode(errors='replace'))
+        assert b'\x1b[1m\x1b[38;2;172;255;230m  H A R P Y' in transcript
         assert b'\x1b[?1006h' in transcript
         if 'NO_COLOR' in env:
             assert b'\x1b[38;2;' not in transcript
         else:
             assert re.search(rb'\x1b\[38;2;201;173;255m +acceptance\.md', transcript)
             assert re.search(rb'\x1b\[38;2;241;188;113m[^\x1b\r\n]*M tracked\.txt', transcript)
-        click(2, 'Agents', '[Agents]', 'Local  ·  No agent  [Selected]', 'Codex', 'Available')
+        click('nav', 'Agents', '[Agents]', 'Local  ·  No agent  [Selected]', 'Codex', 'Available')
         send(b'\x1b[B\r', 'Selected Codex', '[Selected]')
         send(b'\x1b', '[Chat]', 'Send a task')
         send(b'/ta\t', '/task-run')
@@ -418,7 +440,7 @@ else:
         send(b'claude auth\r', 'Claude Code · Authentication failed', '401 Unauthorized fixture', 'Turn failed')
         send(b'silent native\r', 'Claude Code stopped responding', 'No reply or progress for 8s', 'Turn failed')
         send(b'/agents\r\x1b[A\x1b[A\r', 'Local mode · /verify runs checks')
-        click(2, 'Board', '[Board]', 'TASK BOARD', 'Press n')
+        click('nav', 'Board', '[Board]', 'TASK BOARD', 'Press n')
         send(b'n', 'NEW CARD', 'Title', '[Save]', '[Cancel]')
         send(b'\r', 'Enter a title for this card.')
         send('Add safe mouse support\tнужно прям очень круто сделать!\r'.encode(),
@@ -434,11 +456,11 @@ else:
         send(b'\x15spe\t', 'specs/')
         send(b'tick\t', 'specs/ticket requirements.md')
         click(None, '[Save]', 'Saved #1', 'Spec file: specs/ticket requirements.md')
-        click(2, 'Agents', '[Agents]')
+        click('nav', 'Agents', '[Agents]')
         send(b'\x1b[B\x1b[B\x1b[B\r', 'Selected MiMo Code')
         send(b'\x1b', '[Chat]')
         send(b'/sk\t res\t\r', 'Harpy skill · resource')
-        click(2, 'Board', '[Board]')
+        click('nav', 'Board', '[Board]')
         send(b'r', 'Task #1', 'mimo replied', 'Turn finished')
         card = json.loads(next((state / 'boards').glob('*.json')).read_text())[0]
         assert card['spec'] == 'specs/ticket requirements.md'
@@ -446,7 +468,7 @@ else:
         size(20, 64)
         proc.send_signal(signal.SIGWINCH)
         until('[Chat]', 'mimo replied', '[^G Keys]')
-        click(2, 'Board', '[Board]', 'Check mouse support', 'Reply received · review pending')
+        click('nav', 'Board', '[Board]', 'Check mouse support', 'Reply received · review pending')
         send(b's', 'EDIT CARD #1', 'specs/ticket requirements.md')
         click(1, '[^G Keys]', 'KEYBOARD SHORTCUTS', 'Tab  Complete path', 'Esc  Cancel editing')
         send(b'\x1b', 'EDIT CARD #1', 'specs/ticket requirements.md')
@@ -465,7 +487,7 @@ else:
         size(34, 132)
         proc.send_signal(signal.SIGWINCH)
         until('[Board]', 'KEYBOARD SHORTCUTS', 'Retest mouse support')
-        click(2, 'Chat', '[Chat]')
+        click('nav', 'Chat', '[Chat]')
         send(b'/agents\r\x1b[A\x1b[A\x1b[A\r', 'Local mode · /verify runs checks')
 
         send(b'\x10git\r', '[Git]', 'main')
@@ -525,7 +547,7 @@ else:
             send(b'\x1b', '[Task]', 'Draft a task')
         send(f'/project {other}\r'.encode(), 'second-project', 'other.txt')
         send(b'Second workspace draft\r', 'LOCAL TASK DRAFT', 'Second workspace draft')
-        click(2, 'Checks', '[Checks]', 'CHECKS · second-project',
+        click('nav', 'Checks', '[Checks]', 'CHECKS · second-project',
               '[Run local checks]', 'dart analyze', '──▶', 'dart test', '○ Ready')
         offset = len(transcript)
         click(None, '[Run local checks]', 'Checks: failed', '✕ Failed', '[Open log]')
@@ -577,7 +599,10 @@ else:
         size(20, 38)
         proc.send_signal(signal.SIGWINCH)
         until('[Task]', 'Draft a task')
+        send(b'\x1b[Z', '[Integrations]', 'SKILLS & MCP', 'HARPY SKILLS',
+             'Implement scheduled work')
         send(b'\x1b[Z', '[Project]', 'WORKSPACES')
+        send(b'\t', '[Integrations]', 'SKILLS & MCP')
         send(b'\t', '[Task]', 'Draft a task')
         size(24, 100)
         proc.send_signal(signal.SIGWINCH)
@@ -844,6 +869,64 @@ void main() {{
         send(b'\r', 'Candidate discarded')
         assert pilot_git('worktree', 'list', '--porcelain') == retained_worktrees
         assert not pilot_git('for-each-ref', 'refs/harpy/candidates')
+
+        custom_skill = pilot / '.agents' / 'skills' / 'triage' / 'SKILL.md'
+        custom_skill.parent.mkdir(parents=True)
+        custom_skill.write_text(
+            '---\ndescription: Triage incoming support tickets.\n---\n'
+            '# Triage fixture\nOperator-approved project instructions.\n'
+        )
+        (pilot / '.mcp.json').write_text(json.dumps({
+            'mcpServers': {'team-docs': {
+                'url': 'https://example.invalid/mcp',
+                'description': 'Search the team playbook.',
+            }},
+        }))
+        pilot_git('add', '.agents', '.mcp.json')
+        pilot_git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Add project integrations')
+        click('nav', 'Integrations', 'SKILLS & MCP', 'HARPY SKILLS', 'PROJECT SKILLS',
+              'MCP SERVERS · CODEX', '[ ] triage', '[ ] team-docs', '[x] security',
+              'Triage incoming support tickets.', 'Search the team playbook.')
+        click(None, '[x] security', '[ ] security', 'Disabled security')
+        click(None, '[ ] triage', '[x] triage', 'Enabled triage')
+        click(None, '[ ] team-docs', '[x] team-docs', 'Enabled team-docs')
+        send(b'\x1b', '[Project]')
+        click('nav', 'Chat', '[Chat]')
+        send(b'integrations enabled\r', 'Fixture replied: integrations enabled', 'Turn finished')
+        launch_settings = json.loads((Path(temp) / 'integrations enabled.json').read_text())
+        launch_arguments = launch_settings['arguments']
+        assert 'Operator-approved project instructions.' in launch_settings['context']
+        assert '- security:' not in launch_settings['context']
+        assert 'mcp_servers.team-docs.url="https://example.invalid/mcp"' in launch_arguments
+        assert 'mcp_servers.team-docs.enabled=true' in launch_arguments
+        assert any(arg.startswith('skills.config=') and '/triage/SKILL.md",enabled=false' in arg
+                   for arg in launch_arguments)
+        harpy_command = next(arg for arg in launch_arguments if arg.startswith('mcp_servers.harpy.command='))
+        harpy_args = next(arg for arg in launch_arguments if arg.startswith('mcp_servers.harpy.args='))
+        (Path(temp) / 'harpy-mcp-filtered.json').write_text(json.dumps([
+            json.loads(harpy_command.split('=', 1)[1]),
+            *json.loads(harpy_args.split('=', 1)[1]),
+        ]))
+        send(b'/integrations\r', 'SKILLS & MCP', '[x] triage')
+        click(None, '[x] triage', '[ ] triage', 'Disabled triage')
+        click(None, '[x] harpy', '[ ] harpy', 'Disabled harpy')
+        click(None, '[x] team-docs', '[ ] team-docs', 'Disabled team-docs')
+        send(b'\x1b', '[Project]')
+        click('nav', 'Chat', '[Chat]')
+        send(b'integrations disabled\r', 'Fixture replied: integrations disabled', 'Turn finished')
+        launch_settings = json.loads((Path(temp) / 'integrations disabled.json').read_text())
+        assert 'resume' not in launch_settings['arguments']
+        assert 'Operator-approved project instructions.' not in launch_settings['context']
+        assert 'mcp_servers.harpy.enabled=false' in launch_settings['arguments']
+        assert 'mcp_servers.team-docs.enabled=false' in launch_settings['arguments']
+        assert not any('example.invalid' in arg for arg in launch_settings['arguments'])
+        quit_cli()
+        proc = launch(pilot, pilot_env)
+        until('Restored Codex', 'candidate-pilot', 'Send a task')
+        click('nav', 'Project', '[Project]')
+        send(b'i', 'SKILLS & MCP', '[ ] triage', '[ ] team-docs', '[ ] harpy', '[ ] security')
+        send(b' ', '[ ] checks', 'Disabled checks')
+        send(b' ', '[x] checks', 'Enabled checks')
         quit_cli()
     finally:
         if proc.poll() is None:
@@ -875,6 +958,17 @@ void main() {{
      checks_skill, resource, invalid_resource, prompt, security_skill) = [
         json.loads(line) for line in mcp.stdout.splitlines()
     ]
+    filtered_command = json.loads((Path(temp) / 'harpy-mcp-filtered.json').read_text())
+    filtered = subprocess.run(
+        filtered_command, input=''.join(json.dumps(r) + '\n' for r in requests),
+        check=True, capture_output=True, text=True, timeout=20, cwd=project,
+    )
+    responses = {item['id']: item for item in map(json.loads, filtered.stdout.splitlines())}
+    filtered_tools = responses[2]['result']['tools']
+    skill_tool = next(tool for tool in filtered_tools if tool['name'] == 'harpy_skill')
+    assert 'security' not in skill_tool['inputSchema']['properties']['name']['enum']
+    assert responses[13]['error']['code'] == -32602
+    assert 'security' not in responses[10]['result']['contents'][0]['text']
     assert hello['result']['protocolVersion'] == '2025-11-25'
     assert {tool['name'] for tool in tools['result']['tools']} == {'harpy_project', 'harpy_workflow', 'harpy_skill'}
     checks_cli = subprocess.run(

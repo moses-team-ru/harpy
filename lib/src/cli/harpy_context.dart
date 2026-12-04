@@ -43,17 +43,22 @@ const _skillDescriptions = {
 };
 
 /// Describes the available framework workflows for automatic selection.
-String get harpySkillCatalog => [
+String get harpySkillCatalog => harpySkillCatalogFor(harpySkillNames);
+
+/// Describes only the workflows enabled for a managed project.
+String harpySkillCatalogFor(Iterable<String> names) => [
   'Harpy skill workflows:',
-  for (final name in harpySkillNames)
-    '- $name: ${_skillDescriptions[name] ?? harpySkillContent[name]!.split('\n').first.replaceFirst('# ', '')}.',
+  for (final name in names)
+    '- $name: ${harpySkillDescription(name)}.',
 ].join('\n');
+
+/// Returns a short purpose statement for a bundled workflow.
+String? harpySkillDescription(String name) =>
+    _skillDescriptions[name] ??
+    harpySkillContent[name]?.split('\n').first.replaceFirst('# ', '');
 
 /// Returns the built-in workflow for a known skill name.
 String? harpySkill(String name) => harpySkillContent[name];
-
-/// Returns the workflows provided to a profile without tools.
-String get harpySkillReference => harpySkillContent.values.join('\n');
 
 /// Reports bounded project metadata from a fixed set of workspace paths.
 Map<String, Object?> harpyProjectFacts(String root) {

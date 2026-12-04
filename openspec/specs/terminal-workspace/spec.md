@@ -131,3 +131,26 @@ through mouse or keyboard without requiring terminal-specific hyperlink support.
 
 - **WHEN** a link uses an unsupported URI scheme or resolves outside the workspace
 - **THEN** Harpy does not launch an application or read the file
+
+### Requirement: Control project skills and MCP connections
+
+The terminal workspace SHALL offer a keyboard- and mouse-accessible
+project panel for enabling and disabling bundled and discovered project
+skills and MCP servers. It SHALL persist preferences per source project
+and apply them to subsequent agent turns. The panel SHALL group skills and MCP
+servers and show a brief purpose for each entry.
+
+#### Scenario: Enable a project integration
+
+- **WHEN** the operator enables a discovered project skill or MCP server
+- **THEN** Harpy supplies it to the next supported provider turn and preserves the preference across restarts
+
+#### Scenario: Disable an integration after an agent turn
+
+- **WHEN** the enabled integration set changes
+- **THEN** Harpy starts the next provider conversation with the new set and retains the candidate checkout
+
+#### Scenario: An opted-in project integration changes
+
+- **WHEN** the instructions of an enabled project skill or the accepted configuration of an enabled project MCP server changes
+- **THEN** Harpy requires opting in to the updated integration before supplying it to a provider

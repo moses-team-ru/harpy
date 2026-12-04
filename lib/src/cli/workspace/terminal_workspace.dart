@@ -12,6 +12,7 @@ import 'package:harpy/src/cli/workspace/candidate_store.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
 import 'package:harpy/src/cli/workspace/workspace_data.dart';
 import 'package:harpy/src/cli/workspace/workspace_database.dart';
+import 'package:harpy/src/cli/workspace/workspace_integrations.dart';
 import 'package:harpy/src/cli/workspace/workspace_settings.dart';
 import 'package:harpy/src/cli/workspace/workspace_tasks.dart';
 import 'package:harpy/src/runs/run_store.dart';
@@ -19,6 +20,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
+part 'workspace_integration_panel.dart';
 part 'workspace_candidates.dart';
 part 'workspace_preview.dart';
 part 'workspace_chat_links.dart';
@@ -33,7 +35,7 @@ Future<void> runTerminalWorkspace({
   await _TerminalWorkspace(await workspaceRoot(root), version).run();
 }
 
-enum _Panel { project, composer, agents, board, checks, git, database, query }
+enum _Panel { project, integrations, composer, agents, board, checks, git, database, query }
 
 enum _ProjectSection { workspaces, files }
 
@@ -58,6 +60,7 @@ enum _SlashCommand {
   agents('/agents'),
   links('/links'),
   skill('/skill'),
+  integrations('/integrations'),
   board('/board'),
   add('/add'),
   taskSpec('/task-spec'),
@@ -278,6 +281,9 @@ class _Project {
   bool agentRunning = false;
   String agentActivity = 'Waiting for reply';
   String? selectedSkill;
+  List<WorkspaceIntegration> integrations = [];
+  int integrationCursor = 0;
+  String? integrationIssue;
   final agentClock = Stopwatch();
   bool cancelRequested = false;
   final conversation = <_ChatMessage>[];
@@ -355,6 +361,8 @@ class _TerminalWorkspace {
   final _registeredProjects = <String>{};
   List<WorkspaceAgent> _agents = workspaceAgents();
   final _hits = <_Hit>[];
+  var _frameLeft = 0;
+  var _frameTop = 0;
   var _paletteOpen = false;
   var _helpOpen = false;
   var _paletteQuery = '';
@@ -384,7 +392,8 @@ class _TerminalWorkspace {
     try {
       final settings = project.settings.read();
       final savedSkill = settings['skill'];
-      if (savedSkill is String && harpySkill(savedSkill) != null) {
+      if (savedSkill is String && harpySkill(savedSkill) != null &&
+          settings['integration:harpy:$savedSkill'] != false) {
         project.selectedSkill = savedSkill;
       }
       final agent = _agents.indexWhere(
@@ -748,6 +757,11 @@ class _TerminalWorkspace {
         }
         return;
       case '\x1b':
+        if (_panel == _Panel.integrations) {
+          _centerPanel = _Panel.composer;
+          _focus(_Panel.project);
+          return;
+        }
         if (_panel == _Panel.checks && _project.checksLogOpen) {
           _project.checksLogOpen = false;
           return;
@@ -826,7 +840,11 @@ class _TerminalWorkspace {
         return;
     }
 
-    if (_panel == _Panel.query) {
+    if (_panel == _Panel.integrations && key == ' ') {
+      _toggleIntegration();
+    } else if (_panel == _Panel.project && key == 'i') {
+      _focus(_Panel.integrations);
+    } else if (_panel == _Panel.query) {
       if ((key, _project.connectionForm) case ('\x0c', final form?)) {
         unawaited(_findContainerPorts(form));
       } else {
@@ -869,12 +887,16 @@ class _TerminalWorkspace {
       _focus(_Panel.composer);
       return;
     }
+    if (panel == _Panel.integrations && _centerPanel != panel) {
+      _reloadIntegrations(_integrationProject);
+    }
     _panel = panel;
     _paletteOpen = false;
     _helpOpen = false;
     if (panel == _Panel.composer ||
         panel == _Panel.agents ||
         panel == _Panel.board ||
+        panel == _Panel.integrations ||
         panel == _Panel.checks ||
         panel == _Panel.query) {
       _centerPanel = panel;
@@ -900,6 +922,9 @@ class _TerminalWorkspace {
     int move(int index, int length) =>
         (index + delta).clamp(0, max(0, length - 1));
     switch (_panel) {
+      case _Panel.integrations:
+        final project = _integrationProject;
+        project.integrationCursor = move(project.integrationCursor, project.integrations.length);
       case _Panel.project:
         if (_projectSection == _ProjectSection.workspaces) {
           if (delta > 0 &&
@@ -974,6 +999,8 @@ class _TerminalWorkspace {
   Future<void> _activate() async {
     final project = _project;
     switch (_panel) {
+      case _Panel.integrations:
+        _toggleIntegration();
       case _Panel.project:
         if (_projectSection == _ProjectSection.workspaces) {
           _select(_projectCursor);
@@ -1160,23 +1187,31 @@ class _TerminalWorkspace {
         _focusProject(_ProjectSection.files);
       case _SlashCommand.agents:
         _focus(_Panel.agents);
+      case _SlashCommand.integrations:
+        _focus(_Panel.integrations);
       case _SlashCommand.skill:
+        final project = _integrationProject;
+        _reloadIntegrations(project);
+        final names = project.integrations
+            .where((item) => item.enabled && item.bundled && !item.isMcp)
+            .map((item) => item.name);
         if (value.isEmpty) {
           _show(
             'Harpy skills',
-            '$harpySkillCatalog\nUse /skill <name> or /skill auto.',
+            '${harpySkillCatalogFor(names)}\nUse /skill <name> or /skill auto. Manage skills in /integrations.',
           );
-        } else if (value == 'auto' || harpySkill(value) != null) {
-          _project.selectedSkill = value == 'auto' ? null : value;
-          final skill = inspectBundledSkill(_project.root, value, version);
+        } else if (value == 'auto' || names.contains(value)) {
+          project.selectedSkill = value == 'auto' ? null : value;
+          final skill = inspectBundledSkill(project.root, value, version);
           final status = skill?['status'];
-          _notice =
-              'Harpy skill · $value'
-              '${status == null || status == 'missing' || status == 'current' ? '' : ' · workspace copy: $status'}';
-          _saveSetting(_project, 'skill', _project.selectedSkill);
+          _notice = project.selectedSkill != null
+              ? 'Harpy skill · $value'
+                  '${status != null && status != 'missing' ? ' · workspace $status' : ''}'
+              : 'Harpy skill · Auto';
+          _saveSetting(project, 'skill', project.selectedSkill);
           _clearPreview();
         } else {
-          _notice = 'Unknown Harpy skill. Use /skill to list workflows.';
+          _notice = 'Skill disabled or unknown. Use /integrations.';
         }
       case _SlashCommand.board:
         _focus(_Panel.board);
@@ -1954,23 +1989,38 @@ class _TerminalWorkspace {
           'Commit the linked specification before running this card.',
         );
       }
-      final selectedSkill = project.selectedSkill;
+      final source = project.candidateSource ?? project;
+      final integrations = readWorkspaceIntegrations(source.root, source.settings.read());
+      final enabled = integrations.where((item) => item.enabled).toList();
+      final harpySkills = enabled.where((item) => item.bundled && !item.isMcp).toList();
+      final localSkills = enabled.where((item) => !item.bundled && !item.isMcp).toList();
+      if (localSkills.fold(0, (size, item) => size + item.content!.length) > 128 * 1024) {
+        throw const FormatException('Enabled project skills exceed the context limit. Disable unused skills in /integrations.');
+      }
+      final pinned = harpySkills.where((item) => item.name == source.selectedSkill).firstOrNull;
+      final useHarpyMcp = agent.executable == 'codex' &&
+          enabled.any((item) => item.id == 'mcp:harpy');
       final context = [
         harpyWorkflow,
-        harpySkillCatalog,
-        if (selectedSkill != null) ...[
-          'Selected Harpy workflow · $selectedSkill',
-          'Installed skill manifest: ${jsonEncode(bundledSkillManifest(selectedSkill, version))}',
-          harpySkill(selectedSkill)!,
-        ] else if (agent.executable != 'codex')
-          harpySkillReference,
-        if (agent.executable == 'codex')
-          'For a Harpy implementation or setup task, load the relevant workflow using harpy_skill before exploring or editing. If a workflow is already provided, use it directly.',
+        if (harpySkills.isNotEmpty)
+          harpySkillCatalogFor(harpySkills.map((item) => item.name)),
+        if (pinned != null) ...[
+          'Selected Harpy workflow · ${pinned.name}',
+          'Installed skill manifest: ${jsonEncode(bundledSkillManifest(pinned.name, version))}',
+          pinned.content!,
+        ] else if (!useHarpyMcp)
+          for (final skill in harpySkills) skill.content!,
+        if (useHarpyMcp && harpySkills.isNotEmpty)
+          'For Harpy implementation or setup, load the relevant enabled workflow using harpy_skill before exploring or editing. If a workflow is provided, use it directly.',
+        for (final skill in localSkills) ...[
+          'Enabled project skill · ${skill.name} (${skill.source})',
+          skill.content!,
+        ],
         'Answer questions about how to perform a change with concrete steps first. Inspect existing code only where its conventions affect the answer. Make changes when requested.',
         'Candidate metadata: ${jsonEncode(harpyProjectFacts(session.directory))}',
-        if (agent.executable == 'codex')
-          'Use the local harpy MCP tools for framework and workspace guidance when useful.'
-        else
+        if (useHarpyMcp)
+          'Use the local harpy MCP tools for framework and workspace guidance when useful.',
+        if (agent.executable != 'codex')
           'This profile can discuss or propose changes using the supplied context. Tools are disabled.',
         '',
         'User request:',
@@ -1993,6 +2043,7 @@ class _TerminalWorkspace {
       ].join('\n');
       final status = await session.send(
         context,
+        integrations: integrations,
         onMessage: (message) => _logTurn(project, message),
         onReply: (message) {
           project.agentActivity = 'Preparing response';
@@ -2247,6 +2298,7 @@ class _TerminalWorkspace {
       (_SlashCommand.project, '', 'Switch workspace'),
       (_SlashCommand.project, '<directory>', 'Register a workspace'),
       (_SlashCommand.worktrees, '', 'List linked worktrees'),
+      (_SlashCommand.integrations, '', 'Manage project skills and MCP'),
       (_SlashCommand.find, '<name>', 'Search project files'),
       (_SlashCommand.files, '', 'Open project files'),
       (_SlashCommand.git, '', 'Open Git changes'),

@@ -193,12 +193,18 @@ void main(List<String> arguments) async {
       }
       break;
     case 'mcp':
-      if (arguments.length != 1) {
-        stderr.writeln('Usage: harpy mcp');
+      final filter = arguments.elementAtOrNull(1);
+      if (arguments.length > 2 ||
+          (filter != null && !filter.startsWith('--skills='))) {
+        stderr.writeln('Usage: harpy mcp [--skills=name,...]');
         exitCode = 64;
         break;
       }
-      await runDevelopmentMcp(Directory.current.path, packageVersion);
+      await runDevelopmentMcp(
+        Directory.current.path,
+        packageVersion,
+        skillNames: filter?.substring('--skills='.length).split(','),
+      );
       break;
     case 'version':
       printVersion();

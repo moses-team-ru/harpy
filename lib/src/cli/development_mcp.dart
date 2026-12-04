@@ -9,7 +9,7 @@ const _workflowUri = 'harpy://development/workflow';
 const _projectUri = 'harpy://development/project';
 const _reviewPrompt = 'harpy_review';
 
-final _tools = [
+List<Map<String, Object>> _tools(List<String> skills) => [
   {
     'name': 'harpy_project',
     'description': 'Describe the current Harpy workspace.',
@@ -22,7 +22,7 @@ final _tools = [
     'inputSchema': {'type': 'object', 'additionalProperties': false},
     'annotations': {'readOnlyHint': true, 'openWorldHint': false},
   },
-  {
+  if (skills.isNotEmpty) {
     'name': 'harpy_skill',
     'description':
         'Read a bundled Harpy workflow.',
@@ -31,7 +31,7 @@ final _tools = [
       'properties': {
         'name': {
           'type': 'string',
-          'enum': harpySkillNames,
+          'enum': skills,
         },
       },
       'required': ['name'],
@@ -42,7 +42,13 @@ final _tools = [
 ];
 
 /// Serves local read-only Harpy development metadata over MCP stdio.
-Future<void> runDevelopmentMcp(String root, String version) async {
+Future<void> runDevelopmentMcp(
+  String root,
+  String version, {
+  List<String>? skillNames,
+}) async {
+  final skills = harpySkillNames.where((name) => skillNames?.contains(name) ?? true).toList();
+  final catalog = harpySkillCatalogFor(skills);
   var negotiated = false;
   var initialized = false;
   await for (final line
@@ -124,7 +130,7 @@ Future<void> runDevelopmentMcp(String root, String version) async {
         final uri = params is Map ? params['uri'] : null;
         final content = switch (uri) {
           _workflowUri => (
-            text: '$harpyWorkflow\n$harpySkillCatalog',
+            text: '$harpyWorkflow\n$catalog',
             type: 'text/markdown',
           ),
           _projectUri => (
@@ -177,7 +183,7 @@ Future<void> runDevelopmentMcp(String root, String version) async {
           });
         }
       case 'tools/list':
-        _result(id, {'tools': _tools});
+        _result(id, {'tools': _tools(skills)});
       case 'tools/call':
         final params = decoded['params'];
         if (params is! Map<String, dynamic>) {
@@ -187,13 +193,13 @@ Future<void> runDevelopmentMcp(String root, String version) async {
         final arguments = params['arguments'];
         final text = switch ((params['name'], arguments)) {
           ('harpy_skill', {'name': final String name})
-              when arguments is Map && arguments.length == 1 =>
+              when arguments is Map && arguments.length == 1 && skills.contains(name) =>
             harpySkill(name),
           ('harpy_project', null || Map(isEmpty: true)) => jsonEncode(
             harpyProjectFacts(root),
           ),
           ('harpy_workflow', null || Map(isEmpty: true)) =>
-            '$harpyWorkflow\n$harpySkillCatalog',
+            '$harpyWorkflow\n$catalog',
           _ => null,
         };
         if (text == null) {
