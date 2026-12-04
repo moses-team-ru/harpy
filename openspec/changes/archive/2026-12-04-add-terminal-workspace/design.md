@@ -42,6 +42,46 @@ Read repository state from a bounded inspection service. Keep inspection indepen
 
 For database views, show the target and permission level before connecting. Use connection aliases and redact credentials. Default to metadata and explicit connection actions. Keep database access read-only for this workspace view. A file preview, SQL result, or log is not added to an agent prompt by opening its panel. Approval requests show their workspace, target, and requested action. Before applying a candidate patch, check the destination's current revision and conflicts again.
 
+## Candidate workflow for the pilot
+
+Preserve the candidate worktree in Harpy's local state and record its stable
+ID, canonical source checkout, Git common directory, base commit, target
+branch, and optional board card. Reload the record on restart and validate that
+the worktree still belongs to the repository before opening it. A missing
+worktree has an explicit status. Starting another conversation leaves earlier
+candidates available for review.
+
+After the turn ends, let the developer review the diff from the base. Seal
+the reviewed changes as one candidate commit with the base as its parent.
+Include staged, unstaged, and non-ignored new files in the review, and make
+the included paths visible before sealing. Keep the current sealed commit
+reachable through a Harpy ref. A new seal supersedes previous seals and
+requires another check. Remove candidate seal refs when the candidate is
+applied or explicitly discarded. Git's own retention and garbage collection
+govern when unreachable objects are removed.
+
+Run the pilot checks against a fresh checkout of the sealed commit. Record
+the candidate SHA, check commands, outcomes, and bounded logs. Run dependency
+preparation, analysis, and tests with a fresh environment in a local sandbox
+that blocks access to the host network and private host files. Use the local
+Dart package cache. If isolation is unavailable, verification fails without
+running the checks directly on the host. Old check results require
+reverification before apply. The ticket pilot reports acceptance evidence from
+a trusted fixture separately. Qualified remote execution and provider
+certification remain in the run infrastructure work.
+
+In Review, show the source branch, base, sealed SHA, diff, and check results
+before offering Apply. For the pilot, propose a fast-forward to the sealed
+commit after explicit confirmation. Recheck the repository, branch, base,
+clean destination, and successful checks for that exact commit at apply time.
+If the destination has diverged, the candidate remains available for recovery
+and a new review. Recovery must also recognize a commit that reached the
+destination before Harpy recorded the result.
+
+Exercise the flow with a restart, a new file in the candidate, two candidates
+from the same base, failed checks, a dirty destination, a moved branch, and
+an interrupted apply. Keep candidate work available until explicit cleanup.
+
 ## Delivery
 
 1. Implement the project registry, switcher, context header, keyboard navigation, and a read-only file browser.

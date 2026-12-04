@@ -16,6 +16,15 @@ An isolated run records the commit and effective configuration read from that ch
 
 ## Local profiles and execution
 
+Preserve the built-in terminal commands. `/verify` starts or cancels the
+fixed Dart pipeline for the current project and `/checks` opens its results.
+Standalone `harpy verify [--json]` runs analysis followed by tests and
+exits 0 when both pass or 1 when a check fails. JSON contains `passed` and
+an ordered `checks` array whose entries contain `command`, `exitCode` and
+`output`. Candidate commands verify the exact sealed Git revision. Harpy Spec
+acceptance continues to resolve scenario coverage from registered, reviewed
+checks independently of the configured local profile.
+
 Proposed format is a versioned .harpy/checks.yaml with stable profile and step IDs, a project default profile, command argument lists, relative working directories, dependencies, timeout settings, referenced environment values, and report and artifact paths. Use a project script when shell behavior is needed. Preserve the existing Dart fallback for projects with a Dart manifest. Show the configuration error if the file exists and is invalid. The profile editor validates before writing, preserves unrecognized fields and comments used by hand editors where supported, detects concurrent changes, and writes atomically. An editor can open the source when a lossless form edit is unavailable.
 
 Use a per-user local executor that starts on demand and continues independently of the terminal UI. Keep in-memory scheduling in the executor and persist state transitions before acknowledging new requests. Allow one writable local run per live worktree. Bound parallelism across independent steps and use separate checkouts for isolated runs. A profile author declares dependencies between steps that share mutable outputs. Prefer serial execution for profiles where step isolation has not been established. Isolated checkout means Git isolation. Commands retain the user's effective access to the host and services.

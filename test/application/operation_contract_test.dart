@@ -79,6 +79,33 @@ void main() {
     registry.register(router, binding);
   });
 
+  test('serializes a versioned diagnostic with bounded field issues', () {
+    final problem = OperationProblem(
+      'input.invalid',
+      422,
+      'Invalid input',
+      issues: List.generate(
+        25,
+        (index) => FieldIssue('field.invalid', '/$index'),
+      ),
+    );
+
+    expect(problem.toDiagnostic('correlation-fixture'), {
+      'schemaVersion': 1,
+      'error': {
+        'type': 'urn:harpy:problem:input.invalid',
+        'title': 'Invalid input',
+        'status': 422,
+        'code': 'input.invalid',
+        'correlationId': 'correlation-fixture',
+        'errors': [
+          for (var index = 0; index < 24; index++)
+            {'code': 'field.invalid', 'path': '/$index'},
+        ],
+      },
+    });
+  });
+
   test('HTTP safe methods require an explicitly reviewed read operation', () {
     ApplicationOperation<Map<String, Object?>, Map<String, Object?>> status({
       OperationEffect effect = OperationEffect.mutation,

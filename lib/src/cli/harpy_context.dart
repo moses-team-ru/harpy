@@ -19,7 +19,9 @@ database adapters and migrations, and scheduled tasks as appropriate. Use
 `harpy create <project_name>` for a new application when scaffolding is
 requested. A generated application has `lib/main.dart` and a project CLI
 under `bin/`. Inspect that command's help before running project operations.
-Use `harpy verify` for Dart analysis and tests when available.
+Use `harpy verify` for local Dart analysis and tests when available. Use
+`/candidate verify` after review to associate check results with a sealed
+candidate.
 
 The harness gives each development session a candidate Git checkout based
 on committed HEAD. Treat a linked task specification as the acceptance
@@ -29,14 +31,23 @@ to shared databases, publishing, or changing credentials. Do not claim
 tools, checks, or edits that are unavailable. Work in the user's language.
 ''';
 
+/// Names of the workflows bundled into the harness.
+List<String> get harpySkillNames => harpySkillContent.keys.toList();
+
+const _skillDescriptions = {
+  'setup': 'scaffold or configure an application and start it locally',
+  'resource': 'add routes, handlers, middleware, and HTTP tests',
+  'data': 'integrate databases, inspect schemas, and design migrations',
+  'checks': 'implement scheduled work, run verification, and review a candidate',
+  'security': 'harden a deployment and review a change for security risks',
+};
+
 /// Describes the available framework workflows for automatic selection.
-const harpySkillCatalog = '''
-Harpy skill workflows:
-- setup: scaffold or configure an application and start it locally.
-- resource: add routes, handlers, middleware, and HTTP tests.
-- data: integrate databases, inspect schemas, and design migrations.
-- checks: implement scheduled work, run verification, and review a candidate.
-''';
+String get harpySkillCatalog => [
+  'Harpy skill workflows:',
+  for (final name in harpySkillNames)
+    '- $name: ${_skillDescriptions[name] ?? harpySkillContent[name]!.split('\n').first.replaceFirst('# ', '')}.',
+].join('\n');
 
 /// Returns the built-in workflow for a known skill name.
 String? harpySkill(String name) => harpySkillContent[name];

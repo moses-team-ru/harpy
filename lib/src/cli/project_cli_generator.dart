@@ -16,7 +16,8 @@ class ProjectCliGenerator {
   final String frameworkVersion;
 
   /// Generate the complete CLI file content
-  String generate() => '''
+  String generate() =>
+      '''
 #!/usr/bin/env dart
 
 import 'dart:io';
@@ -33,9 +34,6 @@ void main(List<String> args) async {
     case 'serve':
       await serve();
       break;
-    case 'migrate':
-      await migrate();
-      break;
     case 'task':
       await handleTask(args.skip(1).toList());
       break;
@@ -48,7 +46,7 @@ void main(List<String> args) async {
       printHelp();
       break;
     default:
-      print('Unknown command: \\\$command');
+      print('Unknown command: \$command');
       printHelp();
       exit(1);
   }
@@ -66,15 +64,6 @@ Future<void> serve() async {
   );
   
   exitCode = await result.exitCode;
-}
-
-Future<void> migrate() async {
-  print('🔄 Running database migrations...');
-  
-  // TODO: Implement database migration logic
-  // This is a placeholder for migration functionality
-  print('Migration functionality not yet implemented.');
-  print('You can add your migration logic here.');
 }
 
 Future<void> handleTask(List<String> args) async {
@@ -96,7 +85,7 @@ Future<void> handleTask(List<String> args) async {
       printTaskHelp();
       break;
     default:
-      print('Unknown task command: \\\$subcommand');
+      print('Unknown task command: \$subcommand');
       printTaskHelp();
       exit(1);
   }
@@ -110,11 +99,14 @@ Future<void> taskAdd(List<String> args) async {
   }
   
   final taskName = args[0];
+  if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9]*([-_][a-zA-Z0-9]+)*\$').hasMatch(taskName)) {
+    stderr.writeln('Use a task name that starts with a letter and contains only letters, digits, hyphens, or underscores.');
+    exit(1);
+  }
   final className = _toCamelCase(taskName);
   
-  print('🔨 Creating task: \\\$taskName');
+  print('🔨 Creating task: \$taskName');
   
-  // Выбор типа задачи
   print('');
   print('Select task type:');
   print('  1. Periodic (runs at regular intervals)');
@@ -127,119 +119,50 @@ Future<void> taskAdd(List<String> args) async {
   
   final taskContent = _generateTaskContent(className, taskName, choice);
   
-  // Создать директорию tasks если не существует
   final tasksDir = Directory('lib/tasks');
-  if (!await tasksDir.exists()) {
-    await tasksDir.create(recursive: true);
-  }
+  await tasksDir.create(recursive: true);
   
-  // Создать файл задачи
-  final taskFile = File('lib/tasks/\\\${taskName}_task.dart');
+  final taskFile = File('lib/tasks/\${taskName}_task.dart');
+  try {
+    await taskFile.create(exclusive: true);
+  } on FileSystemException catch (error) {
+    stderr.writeln('Could not create \${taskFile.path}: \${error.message}');
+    exit(1);
+  }
   await taskFile.writeAsString(taskContent);
   
   print('');
-  print('✅ Task created: lib/tasks/\\\${taskName}_task.dart');
+  print('✅ Task created: \${taskFile.path}');
   print('');
   print('📝 Next steps:');
-  print('  1. Implement the execute() method in \\\$className');
+  print('  1. Implement the execute() method in \$className');
   print('  2. Register the task in lib/main.dart:');
-  print('     app.addTask(\\\$className());');
+  print('     app.addTask(\$className());');
   print('  3. Run your app: dart run bin/$projectName.dart serve');
 }
 
 String _generateTaskContent(String className, String taskName, String type) {
-  switch (type) {
-    case '1': // Periodic
-      return \'\'\'
+  final constructor = switch (type) {
+    '1' => "periodic(id: '\$taskName', interval: const Duration(minutes: 5))",
+    '2' => "scheduled(id: '\$taskName', "
+        "scheduled: DateTime.now().toUtc().add(const Duration(hours: 1)))",
+    _ => "instant(id: '\$taskName')",
+  };
+  return \'\'\'
 import 'package:harpy/harpy.dart';
 
-/// \$className - Periodic task
-/// 
-/// This task runs at regular intervals
 class \$className extends Task {
-  \$className() : super.periodic(
-    id: '\$taskName',
-    interval: Duration(minutes: 5), // Configure your interval
-  );
-  
-  @override
-  Future<void> execute() async {
-    // TODO: Implement your periodic task logic here
-    print('[\$taskName] Executing periodic task...');
-    
-    // Example: Database cleanup
-    // final result = await database.execute('DELETE FROM cache WHERE expired = 1');
-    
-    print('[\$taskName] Task completed');
-  }
-  
-  @override
-  void finalize() {
-    print('[\$taskName] Task finalized');
-  }
-}
-\'\'\';
-    case '2': // Scheduled
-      return \'\'\'
-import 'package:harpy/harpy.dart';
+  \$className() : super.\$constructor;
 
-/// \$className - Scheduled task
-/// 
-/// This task runs at a specific time
-class \$className extends Task {
-  \$className() : super.scheduled(
-    id: '\$taskName',
-    scheduled: DateTime.utc(2025, 10, 8, 9, 0), // Configure your schedule (UTC)
-  );
-  
   @override
   Future<void> execute() async {
-    // TODO: Implement your scheduled task logic here
-    print('[\$taskName] Executing scheduled task...');
-    
-    // Example: Daily report generation
-    // await generateDailyReport();
-    
-    print('[\$taskName] Task completed');
+    // Implement the task here.
   }
-  
-  @override
-  void finalize() {
-    print('[\$taskName] Task finalized');
-  }
-}
-\'\'\';
-    case '3': // Instant
-    default:
-      return \'\'\'
-import 'package:harpy/harpy.dart';
 
-/// \$className - Instant task
-/// 
-/// This task runs once immediately on startup
-class \$className extends Task {
-  \$className() : super.instant(
-    id: '\$taskName',
-  );
-  
   @override
-  Future<void> execute() async {
-    // TODO: Implement your instant task logic here
-    print('[\$taskName] Executing instant task...');
-    
-    // Example: Initialization logic
-    // await initializeCache();
-    
-    print('[\$taskName] Task completed');
-  }
-  
-  @override
-  void finalize() {
-    print('[\$taskName] Task finalized');
-  }
+  void finalize() {}
 }
 \'\'\';
-  }
 }
 
 Future<void> taskList() async {
@@ -247,16 +170,12 @@ Future<void> taskList() async {
   print('');
   
   final tasksDir = Directory('lib/tasks');
-  if (!await tasksDir.exists()) {
-    print('  No tasks found.');
-    print('  Create one with: dart run bin/$projectName.dart task add <name>');
-    return;
-  }
-  
-  final tasks = await tasksDir
-      .list()
-      .where((entity) => entity is File && entity.path.endsWith('_task.dart'))
-      .toList();
+  const suffix = '_task.dart';
+  final tasks = await tasksDir.exists()
+      ? await tasksDir.list()
+          .where((entity) => entity is File && entity.path.endsWith(suffix))
+          .toList()
+      : <FileSystemEntity>[];
   
   if (tasks.isEmpty) {
     print('  No tasks found.');
@@ -264,13 +183,13 @@ Future<void> taskList() async {
     return;
   }
   
-  for (var task in tasks) {
-    final name = task.uri.pathSegments.last.replaceAll('_task.dart', '');
-    print('  • \\\$name');
+  for (final task in tasks) {
+    final name = task.uri.pathSegments.last;
+    print('  • \${name.substring(0, name.length - suffix.length)}');
   }
   
   print('');
-  print('Total: \\\${tasks.length} task(s)');
+  print('Total: \${tasks.length} task(s)');
 }
 
 String _toCamelCase(String str) {
@@ -295,14 +214,12 @@ Usage:
 
 Available commands:
   serve      Start the development server
-  migrate    Run database migrations
   task       Manage scheduled tasks (add, list, help)
   version    Show version information
   help       Show this help message
 
 Examples:
   dart run bin/$projectName.dart serve
-  dart run bin/$projectName.dart migrate
   dart run bin/$projectName.dart task add cleanup
   dart run bin/$projectName.dart task list
 
@@ -333,7 +250,7 @@ Examples:
 
 Task Types:
   1. Periodic   - Runs at regular intervals (e.g., every 5 minutes)
-  2. Scheduled  - Runs at specific time (e.g., daily at 9:00 AM)
+  2. Scheduled  - Runs once at a specific time
   3. Instant    - Runs once immediately on startup
 \'\'\');
 }

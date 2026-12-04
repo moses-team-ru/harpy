@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_print, avoid-dynamic
 
 import 'dart:convert';
-import 'dart:io';
 import 'package:harpy/harpy.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -9,26 +8,19 @@ import 'package:test/test.dart';
 void main() {
   group('Router Integration Tests (HTTP)', () {
     late Harpy app;
-    HttpServer? server;
-    const int testPort = 8765;
 
     setUp(() {
       app = Harpy();
     });
 
-    tearDown(() async {
-      if (server != null) {
-        await server!.close(force: true);
-      }
-      await app.close();
-    });
+    tearDown(() => app.close());
 
     test('should handle GET request to root path', () async {
       app.get('/', (req, res) => res.json({'message': 'Hello World'}));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
-      final response = await http.get(Uri.parse('http://localhost:$testPort/'));
+      final response = await http.get(Uri.parse('http://127.0.0.1:$testPort/'));
 
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -38,10 +30,10 @@ void main() {
     test('should handle GET request with path', () async {
       app.get('/api/test', (req, res) => res.json({'endpoint': 'test'}));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response =
-          await http.get(Uri.parse('http://localhost:$testPort/api/test'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/api/test'));
 
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -54,10 +46,10 @@ void main() {
         (req, res) => res.json({'userId': req.params['id']}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response =
-          await http.get(Uri.parse('http://localhost:$testPort/users/123'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/users/123'));
 
       expect(response.statusCode, equals(200));
       final body = jsonDecode(response.body);
@@ -70,10 +62,10 @@ void main() {
         return res.created({'received': data, 'id': 1});
       });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.post(
-        Uri.parse('http://localhost:$testPort/api/create'),
+        Uri.parse('http://127.0.0.1:$testPort/api/create'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'name': 'Test'}),
       );
@@ -90,10 +82,10 @@ void main() {
         return res.json({'id': req.params['id'], 'updated': data});
       });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.put(
-        Uri.parse('http://localhost:$testPort/api/update/42'),
+        Uri.parse('http://127.0.0.1:$testPort/api/update/42'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'name': 'Updated'}),
       );
@@ -110,10 +102,10 @@ void main() {
         (req, res) => res.json({'deleted': req.params['id']}),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.delete(
-        Uri.parse('http://localhost:$testPort/api/delete/99'),
+        Uri.parse('http://127.0.0.1:$testPort/api/delete/99'),
       );
 
       expect(response.statusCode, equals(200));
@@ -124,10 +116,10 @@ void main() {
     test('should return 404 for unregistered routes', () async {
       app.get('/registered', (req, res) => res.ok('found'));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.get(
-        Uri.parse('http://localhost:$testPort/unregistered'),
+        Uri.parse('http://127.0.0.1:$testPort/unregistered'),
       );
 
       expect(response.statusCode, equals(404));
@@ -142,10 +134,10 @@ void main() {
         }),
       );
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.get(
-        Uri.parse('http://localhost:$testPort/users/5/posts/10'),
+        Uri.parse('http://127.0.0.1:$testPort/users/5/posts/10'),
       );
 
       expect(response.statusCode, equals(200));
@@ -161,10 +153,10 @@ void main() {
         return res.json({'query': query, 'limit': limit});
       });
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final response = await http.get(
-        Uri.parse('http://localhost:$testPort/search?q=test&limit=10'),
+        Uri.parse('http://127.0.0.1:$testPort/search?q=test&limit=10'),
       );
 
       expect(response.statusCode, equals(200));
@@ -180,11 +172,11 @@ void main() {
 
       app.mount('/api/v1', apiRouter);
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Test first endpoint
       final response1 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/v1/status'),
+        Uri.parse('http://127.0.0.1:$testPort/api/v1/status'),
       );
       expect(response1.statusCode, equals(200));
       final body1 = jsonDecode(response1.body);
@@ -192,7 +184,7 @@ void main() {
 
       // Test second endpoint
       final response2 = await http.get(
-        Uri.parse('http://localhost:$testPort/api/v1/version'),
+        Uri.parse('http://127.0.0.1:$testPort/api/v1/version'),
       );
       expect(response2.statusCode, equals(200));
       final body2 = jsonDecode(response2.body);
@@ -202,16 +194,16 @@ void main() {
     test('should match routes with trailing slash correctly', () async {
       app.get('/test', (req, res) => res.json({'path': 'test'}));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Test without trailing slash
       final response1 =
-          await http.get(Uri.parse('http://localhost:$testPort/test'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/test'));
       expect(response1.statusCode, equals(200));
 
       // Test with trailing slash - this might fail
       final response2 =
-          await http.get(Uri.parse('http://localhost:$testPort/test/'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/test/'));
       print('Response with trailing slash: ${response2.statusCode}');
       // This test will help identify if trailing slash is an issue
     });
@@ -223,25 +215,25 @@ void main() {
         ..put('/resource', (req, res) => res.json({'method': 'PUT'}))
         ..delete('/resource', (req, res) => res.json({'method': 'DELETE'}));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       final getResp =
-          await http.get(Uri.parse('http://localhost:$testPort/resource'));
+          await http.get(Uri.parse('http://127.0.0.1:$testPort/resource'));
       expect(getResp.statusCode, equals(200));
       expect(jsonDecode(getResp.body)['method'], equals('GET'));
 
       final postResp =
-          await http.post(Uri.parse('http://localhost:$testPort/resource'));
+          await http.post(Uri.parse('http://127.0.0.1:$testPort/resource'));
       expect(postResp.statusCode, equals(200));
       expect(jsonDecode(postResp.body)['method'], equals('POST'));
 
       final putResp =
-          await http.put(Uri.parse('http://localhost:$testPort/resource'));
+          await http.put(Uri.parse('http://127.0.0.1:$testPort/resource'));
       expect(putResp.statusCode, equals(200));
       expect(jsonDecode(putResp.body)['method'], equals('PUT'));
 
       final deleteResp =
-          await http.delete(Uri.parse('http://localhost:$testPort/resource'));
+          await http.delete(Uri.parse('http://127.0.0.1:$testPort/resource'));
       expect(deleteResp.statusCode, equals(200));
       expect(jsonDecode(deleteResp.body)['method'], equals('DELETE'));
     });
@@ -251,13 +243,13 @@ void main() {
         ..enableCors()
         ..get('/api/data', (req, res) => res.json({'data': 'test'}));
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // OPTIONS preflight request
       final response = await http.Client().send(
         http.Request(
           'OPTIONS',
-          Uri.parse('http://localhost:$testPort/api/data'),
+          Uri.parse('http://127.0.0.1:$testPort/api/data'),
         )
           ..headers['Origin'] = 'http://example.com'
           ..headers['Access-Control-Request-Method'] = 'GET',
@@ -277,14 +269,14 @@ void main() {
       app.printRoutes();
       print('=== End Routes ===\n');
 
-      server = await app.serve(port: testPort);
+      final testPort = (await app.serve(host: '127.0.0.1', port: 0)).port;
 
       // Test all routes
       final tests = ['/', '/users', '/users/123'];
 
       for (final path in tests) {
         final response =
-            await http.get(Uri.parse('http://localhost:$testPort$path'));
+            await http.get(Uri.parse('http://127.0.0.1:$testPort$path'));
         print('GET $path => ${response.statusCode}');
       }
     });

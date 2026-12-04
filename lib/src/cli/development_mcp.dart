@@ -9,7 +9,7 @@ const _workflowUri = 'harpy://development/workflow';
 const _projectUri = 'harpy://development/project';
 const _reviewPrompt = 'harpy_review';
 
-const _tools = [
+final _tools = [
   {
     'name': 'harpy_project',
     'description': 'Describe the current Harpy workspace.',
@@ -25,13 +25,13 @@ const _tools = [
   {
     'name': 'harpy_skill',
     'description':
-        'Read a Harpy workflow. Choose setup, resource, data, or checks.',
+        'Read a bundled Harpy workflow.',
     'inputSchema': {
       'type': 'object',
       'properties': {
         'name': {
           'type': 'string',
-          'enum': ['setup', 'resource', 'data', 'checks'],
+          'enum': harpySkillNames,
         },
       },
       'required': ['name'],

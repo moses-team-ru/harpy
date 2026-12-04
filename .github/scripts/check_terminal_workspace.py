@@ -1,4 +1,4 @@
-"""Exercise the Harpy terminal workspace against two disposable projects."""
+"""Exercise the Harpy terminal workspace with disposable projects."""
 
 import errno
 import fcntl
@@ -9,6 +9,7 @@ import pty
 import re
 import select
 import signal
+import socket
 import sqlite3
 import struct
 import subprocess
@@ -238,18 +239,19 @@ else:
     }
     env.pop('NO_COLOR', None)
 
-    def launch():
+    def launch(checkout=project, environment=env):
         return subprocess.Popen(cli, stdin=slave, stdout=slave, stderr=slave,
-                                cwd=project, env=env)
+                                cwd=checkout, env=environment)
 
     proc = launch()
     transcript = bytearray()
     frame_rows = []
     screen_row = re.compile(r'\x1b\[(\d+);1H(.*?)\x1b\[K', re.S)
 
-    def until(*expected):
+    def until(*expected, timeout=20):
+        output = ""
         offset = len(transcript)
-        end = time.monotonic() + 20
+        end = time.monotonic() + timeout
         while time.monotonic() < end:
             ready, _, _ = select.select([master], [], [], 0.2)
             if ready:
@@ -276,11 +278,11 @@ else:
                 break
             if proc.poll() is not None:
                 break
-        raise AssertionError((expected, ansi.sub('', transcript[-5300:].decode(errors='replace'))))
+        raise AssertionError((expected, output or ansi.sub('', transcript[-5300:].decode(errors='replace'))))
 
-    def send(data, *expected):
+    def send(data, *expected, timeout=20):
         os.write(master, data)
-        until(*expected)
+        until(*expected, timeout=timeout)
 
     def quit_cli():
         os.write(master, b'\x04')
@@ -630,6 +632,181 @@ else:
         proc = launch()
         until('Draft a task', 'external schema', 'second-project')
         quit_cli()
+
+        pilot = Path(temp) / 'candidate-pilot'
+        pilot.mkdir()
+
+        def pilot_git(*args):
+            return subprocess.run(
+                ['git', '-C', str(pilot), *args], check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+        pilot_git('init', '-b', 'main')
+        pilot_git('config', 'user.name', 'Harpy Fixture')
+        pilot_git('config', 'user.email', 'fixture@example.invalid')
+        pilot_git('config', 'commit.gpgsign', 'false')
+        (pilot / 'tracked.txt').write_text('old text\n')
+        (pilot / 'pubspec.yaml').write_text(
+            "name: candidate_pilot\nenvironment:\n  sdk: '^3.10.0'\n"
+            "dev_dependencies:\n  test: any\n"
+        )
+        secret = pilot / 'host-secret.txt'
+        host_listener = socket.socket()
+        host_listener.bind(('127.0.0.1', 0))
+        host_listener.listen()
+        port = host_listener.getsockname()[1]
+        (pilot / 'test').mkdir()
+        here = json.dumps(str(pilot.resolve()))
+        private_file = json.dumps(str(secret.resolve()))
+        (pilot / 'test' / 'candidate_test.dart').write_text(f"""
+import 'dart:io';
+import 'package:test/test.dart';
+
+void main() {{
+  test('candidate checks use an isolated checkout', () async {{
+    expect(Platform.environment['AWS_SECRET_ACCESS_KEY'], isNull);
+    expect(Directory.current.resolveSymbolicLinksSync(), isNot({here}));
+    expect(() => File({private_file}).readAsStringSync(), throwsA(isA<FileSystemException>()));
+    await expectLater(
+      Socket.connect('127.0.0.1', {port}, timeout: const Duration(seconds: 2)),
+      throwsA(isA<SocketException>()),
+    );
+    expect(File('candidate.txt').readAsStringSync().trim(), 'good candidate');
+  }});
+}}
+""")
+        pilot_git('add', 'pubspec.yaml', 'tracked.txt', 'test')
+        (pilot / '.gitignore').write_text('.dart_tool/\nhost-secret.txt\n')
+        pilot_git('add', '.gitignore')
+        pilot_git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Baseline')
+        base = pilot_git('rev-parse', 'HEAD')
+        secret.write_text('fixture-credential')
+        pilot_env = {**env, 'AWS_SECRET_ACCESS_KEY': 'fixture-credential'}
+        size(36, 180)
+        proc = launch(pilot, pilot_env)
+        until('candidate-pilot', 'Draft a task')
+        send(b'/agents\r\x1b[B\r', 'Selected Codex')
+        send(b'\x1b', '[Chat]', 'Send a task')
+        send(b'candidate fixture\r', 'Fixture replied: candidate fixture', 'Turn finished')
+        worktrees = pilot_git('worktree', 'list', '--porcelain').splitlines()
+        candidate, = (
+            Path(line.removeprefix('worktree ')) for line in worktrees
+            if line.startswith('worktree ') and Path(line.removeprefix('worktree ')) != pilot.resolve()
+        )
+        added = candidate / 'candidate.txt'
+        assert added.read_text() == 'candidate output'
+        assert not (pilot / added.name).exists()
+
+        def review(candidate_id='', content='candidate output', expected_base=base):
+            os.write(master, f'/candidate review {candidate_id}\r'.encode())
+            screen = until('Candidate review', 'Candidate:', 'Commit:', f'+{content}')
+            found_id = re.search(r'Candidate: (\S+)', screen).group(1)
+            commit = re.search(r'Commit: ([0-9a-f]{40})\b', screen).group(1)
+            assert pilot_git('show', f'{commit}:candidate.txt') == content
+            assert pilot_git('rev-parse', f'{commit}^') == expected_base
+            send(b'\x1b', '[Chat]')
+            return found_id, commit
+
+        candidate_id, initial_commit = review()
+        send(b'/new\r', 'New agent session')
+        quit_cli()
+        proc = launch(pilot, pilot_env)
+        until('Restored Codex', 'candidate-pilot', 'Send a task')
+        send(b'/candidate list\r', 'Candidates', candidate_id)
+        send(b'\x1b', '[Chat]')
+        send(f'/candidate {candidate_id}\r'.encode(), 'candidate.txt')
+        send(b'/verify\r', 'Review this checkout and run /candidate verify.')
+        send(f'/project {pilot}\r'.encode(), 'candidate-pilot', 'Send a task')
+
+        added.write_text('bad candidate\n')
+        _, bad_commit = review(candidate_id, 'bad candidate')
+        assert bad_commit != initial_commit
+        candidate_state = candidate.parent.parent
+        with (candidate_state / 'locks' / f'{candidate_id}.lock').open('a') as lease:
+            fcntl.lockf(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            send(f'/candidate verify {candidate_id}\r'.encode(), 'Candidate is busy in another Harpy session.')
+        send(f'/candidate verify {candidate_id}\r'.encode(), 'Candidate checks failed', '[Checks]', timeout=90)
+        state = json.loads((candidate_state / 'records.json').read_text())
+        bad_checks = state['candidates'][candidate_id]['checks']
+        assert [check['exitCode'] for check in bad_checks] == [0, 1], bad_checks
+        send(b'\x1b', '[Chat]')
+        send(f'/candidate apply {candidate_id}\r'.encode(), 'Candidate has no passing checks')
+        assert pilot_git('rev-parse', 'HEAD') == base
+        assert not (pilot / added.name).exists()
+
+        added.write_text('good candidate\n')
+        _, commit = review(candidate_id, 'good candidate')
+        try:
+            send(f'/candidate verify {candidate_id}\r'.encode(),
+                 'Candidate checks passed', '[Checks]', timeout=90)
+        except AssertionError as error:
+            state = json.loads((candidate_state / 'records.json').read_text())
+            raise AssertionError(state['candidates'][candidate_id]['checks']) from error
+        send(b'\x1b', '[Chat]')
+        host_listener.close()
+        assert (candidate_state / 'records.json').stat().st_mode & 0o777 == 0o600
+        assert pilot_git('for-each-ref', '--format=%(objectname)',
+                         'refs/harpy/candidates') == commit
+        quit_cli()
+        proc = launch(pilot, pilot_env)
+        until('Restored Codex', 'candidate-pilot', 'Send a task')
+        send(f'/candidate checks {candidate_id}\r'.encode(), '[Checks]', 'Passed')
+        send(b'\x1b', '[Chat]')
+
+        apply = f'/candidate apply {candidate_id} {commit}'
+        send(f'{apply}\r'.encode(), 'Preview the candidate application first.')
+        assert pilot_git('rev-parse', 'HEAD') == base
+
+        def confirm_apply(prepare=None, expected='Candidate applied'):
+            send(f'/candidate apply {candidate_id}\r'.encode(), 'Apply candidate', apply)
+            if prepare is None:
+                send(b'\r', expected)
+                return
+            send(b'\x1b', '[Chat]')
+            prepare()
+            send(f'{apply}\r'.encode(), expected)
+
+        confirm_apply(
+            lambda: added.write_text('after checks\n'),
+            'Candidate changed. Review and verify it again.',
+        )
+        assert pilot_git('rev-parse', 'HEAD') == base
+        assert not (pilot / added.name).exists()
+        added.write_text('good candidate\n')
+
+        tracked = pilot / 'tracked.txt'
+        confirm_apply(lambda: tracked.write_text('local edit\n'), 'The destination has uncommitted changes.')
+        assert tracked.read_text() == 'local edit\n'
+        assert pilot_git('rev-parse', 'HEAD') == base
+        assert not (pilot / added.name).exists()
+        tracked.write_text('old text\n')
+
+        confirm_apply(
+            lambda: pilot_git('-c', 'core.hooksPath=/dev/null', 'commit', '--allow-empty', '-qm', 'Moved'),
+            'The destination moved since the candidate was created.',
+        )
+        assert pilot_git('rev-parse', 'HEAD') not in (base, commit)
+        assert not (pilot / added.name).exists()
+        pilot_git('reset', '--soft', base)
+
+        with (pilot / '.git' / 'harpy-apply.lock').open('a') as lease:
+            fcntl.lockf(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            confirm_apply(expected='Another candidate apply is in progress.')
+        confirm_apply()
+        assert pilot_git('rev-parse', 'HEAD') == commit
+        assert (pilot / added.name).read_text() == 'good candidate\n'
+        assert not pilot_git('status', '--porcelain')
+        assert not pilot_git('for-each-ref', 'refs/harpy/candidates')
+
+        retained_worktrees = pilot_git('worktree', 'list', '--porcelain')
+        send(b'/new\r', 'New agent session')
+        send(b'candidate fixture\r', 'Fixture replied: candidate fixture', 'Turn finished')
+        discard_id, _ = review(expected_base=commit)
+        send(f'/candidate discard {discard_id}\r'.encode(), 'Discard candidate')
+        send(b'\r', 'Candidate discarded')
+        assert pilot_git('worktree', 'list', '--porcelain') == retained_worktrees
+        assert not pilot_git('for-each-ref', 'refs/harpy/candidates')
+        quit_cli()
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -651,12 +828,13 @@ else:
         {'jsonrpc': '2.0', 'id': 10, 'method': 'resources/read', 'params': {'uri':'harpy://development/project'}},
         {'jsonrpc': '2.0', 'id': 11, 'method': 'resources/read', 'params': {'uri':'file:///private/fixture'}},
         {'jsonrpc': '2.0', 'id': 12, 'method': 'prompts/get', 'params': {'name':'harpy_review'}},
+        {'jsonrpc': '2.0', 'id': 13, 'method': 'tools/call', 'params': {'name':'harpy_skill', 'arguments':{'name':'security'}}},
     ]
     command = json.loads((Path(temp) / 'harpy-mcp-command.json').read_text())
     mcp = subprocess.run(command, input=''.join(json.dumps(r) + '\n' for r in requests),
                          check=True, capture_output=True, text=True, timeout=20, cwd=project)
     (hello, tools, project_result, invalid, skill, invalid_skill, absolute, unknown,
-     checks_skill, resource, invalid_resource, prompt) = [
+     checks_skill, resource, invalid_resource, prompt, security_skill) = [
         json.loads(line) for line in mcp.stdout.splitlines()
     ]
     assert hello['result']['protocolVersion'] == '2025-11-25'
@@ -665,6 +843,17 @@ else:
         [*cli, 'skill', 'checks'], cwd=project, check=True, capture_output=True, text=True, timeout=20,
     )
     assert checks_cli.stdout == checks_skill['result']['content'][0]['text']
+    skill_tool = next(tool for tool in tools['result']['tools'] if tool['name'] == 'harpy_skill')
+    reference_dir = root / 'skills' / 'harpy-development' / 'references'
+    assert set(skill_tool['inputSchema']['properties']['name']['enum']) == {
+        file.stem for file in reference_dir.glob('*.md')
+    }
+    security_cli = subprocess.run(
+        [*cli, 'skill', 'security'], cwd=project, check=True, capture_output=True,
+        text=True, timeout=20,
+    )
+    assert security_cli.stdout == security_skill['result']['content'][0]['text']
+    assert 'Execute untrusted code' in security_cli.stdout
     assert 'harpy spec plan <manifest>' in checks_cli.stdout
     skill_metadata = subprocess.run(
         [*cli, 'skill', 'checks', '--json'], cwd=project, check=True, capture_output=True,
@@ -696,4 +885,5 @@ else:
     isolated_facts = json.loads(isolated.stdout)
     assert isolated_facts['kind'] == 'Unknown'
     assert isolated_facts['diagnostics'] == ['manifest_unavailable']
-    print('Terminal navigation, agent activity and errors, database inspection, restart, and MCP passed.')
+    print('Terminal navigation, agent activity and errors, database inspection, '
+          'restart, candidate review and apply, and MCP passed.')

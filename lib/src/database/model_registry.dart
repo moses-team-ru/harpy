@@ -25,11 +25,10 @@ class ModelRegistry {
 
   /// Register a model constructor for a specific model type
   ///
-  /// This should be called during model class initialization:
+  /// Register constructors before querying or hydrating the model type:
   /// ```dart
-  /// class User extends Model {
-  ///   static final _registry = ModelRegistry.register<User>(() => User());
-  ///   // ... rest of model
+  /// void registerModels() {
+  ///   ModelRegistry.register<User>(User.new);
   /// }
   /// ```
   static void register<T extends Model>(ModelConstructor<T> constructor) {
@@ -45,7 +44,7 @@ class ModelRegistry {
   /// final user = ModelRegistry.create<User>();
   /// ```
   static T create<T extends Model>() {
-    final constructor = _constructors[T] as ModelConstructor<T>?;
+    final constructor = getConstructor<T>();
     if (constructor == null) {
       throw ModelNotRegisteredException(
         'Model type $T is not registered. '
@@ -89,7 +88,6 @@ class ModelRegistry {
   /// Get the constructor function for a specific type
   ///
   /// Returns null if the type is not registered.
-  /// Used internally by the ORM system.
   static ModelConstructor<T>? getConstructor<T extends Model>() =>
       _constructors[T] as ModelConstructor<T>?;
 
@@ -106,7 +104,7 @@ class ModelRegistry {
   static T fromJson<T extends Model>(Map<String, Object?> json) {
     final model = create<T>()..fillAttributes(json);
     if (json.containsKey(model.primaryKey) && json[model.primaryKey] != null) {
-      model.markAsExisting(); // ignore: cascade_invocations
+      return model..markAsExisting();
     }
     return model;
   }

@@ -459,7 +459,7 @@ test('should build correct response', () {
 
 - **[Routing System](routing.md)** - URL routing and parameters
 - **[Middleware System](middleware.md)** - Request/response processing
-- **[Authentication](authentication.md)** - Request authentication
+- **[Authentication](middleware.md#authentication-middleware)** - Request authentication
 - **[Configuration](configuration.md)** - HTTP server configuration
 
 ---

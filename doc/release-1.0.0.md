@@ -1,5 +1,34 @@
 # Harpy 1.0.0 release checklist
 
+## Private pilot
+
+Use a build pinned to a reviewed commit on the release branch. The public
+publish workflow accepts version-shaped tags, including prereleases.
+
+- [x] Implement the local [candidate workflow](../openspec/changes/archive/2026-12-04-add-terminal-workspace/design.md#candidate-workflow-for-the-pilot)
+  and exercise restart, accepted and rejected changes, and a moved destination
+  in the macOS terminal smoke test. The independent ticket probe also passes
+  its known-good and known-bad calibration.
+- [ ] Confirm the Linux bubblewrap path and run the candidate workflow in a
+  disposable ticket project using the pinned release bundle.
+- [ ] Build the CLI bundle with `dart build cli` from the reviewed commit.
+  Record the commit, Dart version, platform, and artifact checksum. Test the
+  bundle with fresh Harpy state and a disposable Git checkout.
+- [ ] Give pilot participants the same ticket, baseline, and acceptance
+  scenarios. Record completion, reviewer interventions, elapsed time, and
+  failures for the Harpy and comparison workflows.
+
+To probe a sealed synthetic ticket candidate, run the independent HTTP checks
+from a trusted Harpy checkout. The script copies the sealed fixture's
+top-level `app.dart` into a disposable directory and reports the commit and
+verdict separately from terminal Checks.
+
+```sh
+python3 .github/scripts/check_ticket_pilot.py \
+  --trusted-fixture-checkout /path/to/synthetic-ticket-checkout \
+  --candidate FULL_COMMIT_SHA
+```
+
 ## Before merging into `main`
 
 - [ ] Review the complete release diff for correctness, security, and avoidable
@@ -16,9 +45,10 @@
 - [ ] Activate the release candidate from that checkout with
   `dart pub global activate --source path .` in an isolated pub cache.
   Create a sample Dart project and walk through opening the workspace,
-  running a board card with a simulated agent, inspecting its candidate,
-  and running `/verify`. Check keyboard navigation, path completion,
-  preview readability, and status feedback in a narrow terminal.
+  running a board card with a simulated agent, reviewing and verifying
+  the candidate, and applying the checked Git commit. Check keyboard
+  navigation, path completion, preview readability, and status feedback
+  in a narrow terminal.
 - [ ] Verify the pub.dev publisher and GitHub Actions publishing configuration.
   Set up the verified publisher for `moses-team.ru` if the team controls the
   domain. Review the release notes and prepare a short demo for the GitHub

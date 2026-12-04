@@ -1,14 +1,9 @@
-// ignore_for_file: avoid-dynamic
-
 import 'package:harpy/harpy.dart';
 import 'package:shelf/shelf.dart' as shelf;
 import 'package:talker/talker.dart';
 
 /// Function signature for Harpy route handlers
 typedef Handler = dynamic Function(Request req, Response res);
-
-/// Function signature for Harpy middleware
-typedef HarpyMiddleware = shelf.Middleware Function();
 
 /// Base interface for middleware in Harpy framework
 // ignore: one_member_abstracts

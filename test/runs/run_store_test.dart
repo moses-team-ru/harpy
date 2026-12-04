@@ -243,6 +243,26 @@ void main() {
     },
   );
 
+  test(
+    'rejects an already queued attempt before a runner can claim it',
+    () async {
+      final group = store.createGroup(
+        root: root,
+        plan: plan(),
+        limits: limits(),
+      );
+      final run = store.queue(group, candidate: 'primary');
+      second.rejectUnqualified(run);
+
+      expect(
+        store.inspect(root, run),
+        containsPair('reason', 'isolation_unavailable'),
+      );
+      expect(await claim(store, run), isNull);
+      expect(() => second.rejectUnqualified(run), throwsStateError);
+    },
+  );
+
   test('fences terminal state and preserves separate retry attempts', () async {
     final group = store.createGroup(root: root, plan: plan(), limits: limits());
     final first = store.queue(group, candidate: 'primary');

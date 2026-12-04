@@ -28,7 +28,6 @@ environment:
 
 dependencies:
   shelf: ^1.4.3
-  shelf_router: ^1.1.5
   collection: ^1.19.1
   sqlite3: ^3.9.2
   path: ^1.9.1
@@ -41,7 +40,6 @@ dependencies:
   talker: ^5.3.0
 
 dev_dependencies:
-  lints: ^6.1.0
   test: ^1.33.0
   http: ^1.6.0
 

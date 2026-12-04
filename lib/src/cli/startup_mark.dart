@@ -17,7 +17,7 @@ String startupMark({required int columns, required int rows}) {
   return 'HARPY';
 }
 
-// Artwork supplied in ascii-art.txt, with blank margins trimmed.
+// Artwork supplied in assets/ascii-art.txt, with blank margins trimmed.
 const _harpyArt = '''
                       █                              ▓▓▓▒                █
                      ▓▓▒▒░▒                        █ ▓▓▓               █▒▒▒▒█

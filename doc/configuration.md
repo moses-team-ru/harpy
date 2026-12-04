@@ -223,28 +223,14 @@ final port = config.get<int>('database.connection.port');
 
 ## 🔑 Common Configuration Keys
 
-Harpy provides predefined constants for common configuration keys:
+Read the keys declared in your application's configuration:
 
 ```dart
-import 'package:harpy/harpy.dart';
-
-// Use predefined constants
-final port = config.get<int>(ConfigKeys.port, 3000);
-final host = config.get<String>(ConfigKeys.host, 'localhost');
-final dbUrl = config.get<String>(ConfigKeys.dbUrl);
-final jwtSecret = config.getRequired<String>(ConfigKeys.jwtSecret);
+final port = config.get<int>('port', 3000);
+final host = config.get<String>('host', 'localhost');
+final dbUrl = config.get<String>('database.url');
+final jwtSecret = config.getRequired<String>('jwt.secret');
 ```
-
-Available constants:
-- `ConfigKeys.port` - Server port
-- `ConfigKeys.host` - Server host
-- `ConfigKeys.environment` - Environment name
-- `ConfigKeys.logLevel` - Logging level
-- `ConfigKeys.dbUrl` - Database URL
-- `ConfigKeys.jwtSecret` - JWT secret key
-- `ConfigKeys.corsOrigin` - CORS origin
-- `ConfigKeys.tlsCert` - TLS certificate path
-- `ConfigKeys.tlsKey` - TLS key path
 
 ## 🌍 Environment-specific Configuration
 
@@ -441,8 +427,8 @@ void main() async {
 
 - **[Framework Overview](harpy_framework.md)** - Using configuration with Harpy
 - **[Database System](database.md)** - Database configuration
-- **[Authentication](authentication.md)** - JWT configuration
-- **[Deployment](deployment.md)** - Production configuration
+- **[Authentication](middleware.md#authentication-middleware)** - JWT configuration
+- **[Deployment](server.md#dockerfile)** - Production configuration
 - **[Server Implementation](server.md)** - Server configuration
 
 ---

@@ -637,9 +637,9 @@ try {
 
 - **[SQLite Adapter](sqlite_adapter.md)** - Production-ready SQLite implementation
 - **[Configuration](configuration.md)** - Database configuration settings
-- **[Migrations](migrations.md)** - Database schema management
-- **[Query Builder](query_builder.md)** - Advanced query construction
-- **[Testing](testing.md)** - Database testing strategies
+- **[Migrations](#applying-and-rolling-back-migrations)** - Database schema management
+- **[Query Builder](#basic-queries)** - Advanced query construction
+- **[Testing](#in-memory-databases)** - Database testing strategies
 
 ---
 

@@ -9,6 +9,5 @@ environment:
 dependencies:
   harpy:
     path: ../
-
-dev_dependencies:
-  lints: ^6.1.0
+  shelf: ^1.4.3
+  sqlite3: ^3.9.2

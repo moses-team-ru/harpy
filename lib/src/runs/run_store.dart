@@ -317,18 +317,21 @@ class RunStore {
       ),
     );
     final run = _queue(group, candidate: 'standalone');
-    _finish(run, RunOutcome.preparationFailed, 'isolation_unavailable');
+    _rejectUnqualified(run);
     return run;
   });
 
   /// Makes runner qualification failure a durable terminal outcome.
-  void rejectUnqualified(String run) => _transaction(() {
+  void rejectUnqualified(String run) =>
+      _transaction(() => _rejectUnqualified(run));
+
+  void _rejectUnqualified(String run) {
     final row = _run(run);
     if (row['owner'] != null || row['outcome'] != null) {
       throw StateError('Attempt is no longer queued');
     }
     _finish(run, RunOutcome.preparationFailed, 'isolation_unavailable');
-  });
+  }
 
   /// Atomically claims a prepared attempt using fresh independent attestation.
   ///

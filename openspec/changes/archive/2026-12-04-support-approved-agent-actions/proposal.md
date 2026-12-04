@@ -5,7 +5,7 @@
 Approved actions depend on the shared application operation contract and
 durable execution. Inbound approval and recovery tests gate write-capable
 MCP tool registration. Read-only MCP can ship independently.
-[Target architecture](../define-target-framework-architecture/design.md)
+[Target architecture](../../define-target-framework-architecture/design.md)
 
 ## Why
 

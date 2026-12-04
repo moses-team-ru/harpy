@@ -1,3 +1,5 @@
+// Mount patterns are normalized in place, and malformed request arguments
+// are converted to HTTP errors at the routing boundary.
 // ignore_for_file: parameter_assignments, avoid_catching_errors
 
 import 'package:harpy/harpy.dart';

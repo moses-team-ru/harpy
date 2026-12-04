@@ -92,6 +92,38 @@ def main():
             f"dependency_overrides:\n  harpy:\n    path: {json.dumps(str(ROOT))}\n"
         )
         run_dart("pub", "get", cwd=project, check=True, timeout=60)
+        task_cli = ["run", "bin/smoke_app.dart", "task"]
+        for name, choice, class_name in (
+            ("cleanup", "1", "CleanupTask"),
+            ("daily-report", "2", "DailyReportTask"),
+            ("initialize", "3", "InitializeTask"),
+        ):
+            created = run_dart(
+                *task_cli, "add", name, cwd=project, input=f"{choice}\n",
+                capture_output=True, text=True, check=True, timeout=20,
+            )
+            source = project / "lib" / "tasks" / f"{name}_task.dart"
+            assert f"app.addTask({class_name}());" in created.stdout
+            assert f"class {class_name} extends Task" in source.read_text()
+
+        listed = run_dart(
+            *task_cli, "list", cwd=project, capture_output=True, text=True,
+            check=True, timeout=20,
+        )
+        assert "Total: 3 task(s)" in listed.stdout
+        assert {"• cleanup", "• daily-report", "• initialize"} <= {
+            line.strip() for line in listed.stdout.splitlines()
+        }
+        cleanup = project / "lib" / "tasks" / "cleanup_task.dart"
+        original = cleanup.read_bytes()
+        duplicate = run_dart(
+            *task_cli, "add", "cleanup", cwd=project, input="3\n",
+            capture_output=True, text=True, timeout=20,
+        )
+        assert duplicate.returncode != 0
+        assert cleanup.read_bytes() == original
+        run_dart("analyze", cwd=project, check=True, timeout=30)
+
         command = ["run", "bin/smoke_app.dart", "serve"]
         check_health(project, command)
 

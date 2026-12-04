@@ -15,13 +15,27 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dart-lang/setup-dart@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python3 .github/scripts/check_release.py --check-version
       - run: dart pub get
       - run: dart analyze
       - run: dart test
+      - run: bash .github/scripts/check_examples.sh
       - run: python3 .github/scripts/check_scaffold.py
       - run: python3 .github/scripts/check_ticket_pilot.py
+      - name: Exercise runtime MCP with the official client
+        run: |
+          client_dir=$(mktemp -d)
+          trap 'rm -rf -- "$client_dir"' EXIT
+          npm install --prefix "$client_dir" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/client@2.4.0
+          node .github/scripts/check_runtime_mcp.mjs "$client_dir"
       - run: python3 .github/scripts/build_harpy_skill.py --check
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: python3 .github/scripts/check_terminal_workspace.py
       - name: Check whether the version needs a release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'moses-team-ru/harpy'

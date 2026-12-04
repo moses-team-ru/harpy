@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:harpy/harpy.dart';
+import 'package:shelf/shelf.dart' as shelf;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 /// Mounts one tenant-scoped edit operation for browser and JSON clients.
@@ -113,4 +116,57 @@ void mountProtectedTickets(
             tickets.load(context.principal!, route['id']!),
       ),
     );
+}
+
+/// Exercises the protected route in-process with no identity provider.
+Future<void> main() async {
+  final app = Harpy();
+  final database = sqlite.sqlite3.openInMemory();
+  try {
+    database.execute('''
+      CREATE TABLE tickets (
+      tenant_id TEXT NOT NULL,
+      id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+      PRIMARY KEY (tenant_id, id)
+    )''');
+    const issuer = 'https://identity.example.invalid';
+    final origin = Uri.parse('https://tickets.example.invalid');
+    mountProtectedTickets(
+      app,
+      database: database,
+      browserOrigin: origin,
+      issuer: issuer,
+      authorizationEndpoint: Uri.parse('$issuer/authorize'),
+      clientId: 'tickets-example',
+      // The standalone demo accepts no credentials. Inject verified identity
+      // adapters and a trusted membership policy when mounting real routes.
+      exchangeCode:
+          ({required code, required verifier, required redirectUri}) async =>
+              null,
+      browserMembership: (_) => null,
+      bearerIdentity: BearerOperationIdentity(
+        issuer: issuer,
+        audience: 'tickets-example',
+        verify: (_) => null,
+        resolveMembership: (_) => null,
+      ),
+    );
+    final response = await app.router.toHandler()(
+      shelf.Request(
+        'PATCH',
+        origin.resolve('/api/tickets/1'),
+        headers: {'content-type': 'application/json'},
+        body: '{"version":0,"title":"My ticket"}',
+      ),
+    );
+    if (response.statusCode != HttpStatus.unauthorized) {
+      throw StateError('Expected HTTP 401, received ${response.statusCode}');
+    }
+    stdout.writeln('Unauthenticated ticket edit returned HTTP 401');
+  } finally {
+    database.close();
+    await app.close();
+  }
 }

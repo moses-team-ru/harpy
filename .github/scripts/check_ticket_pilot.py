@@ -1,5 +1,6 @@
-"""Calibrate the independent ticket probes against synthetic candidate patches."""
+"""Run independent HTTP probes for the synthetic ticket application."""
 
+import argparse
 import hashlib
 from html.parser import HTMLParser
 from http.client import HTTPConnection
@@ -83,15 +84,17 @@ def observe(port):
     return checks
 
 
-def git(workspace, *arguments):
-    return subprocess.check_output(
-        ["git", *arguments], cwd=workspace, text=True, stderr=subprocess.PIPE,
+def git(workspace, *arguments, raw=False):
+    output = subprocess.check_output(
+        ["git", "--no-replace-objects", *arguments], cwd=workspace, text=not raw,
+        stderr=subprocess.PIPE, timeout=10,
         env={
-            **os.environ,
+            **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
             "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
             "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
         },
-    ).strip()
+    )
+    return output if raw else output.strip()
 
 
 def prepare(workspace, patch):
@@ -116,14 +119,32 @@ def prepare(workspace, patch):
 
 def verify_fixture(workspace, patch):
     report = prepare(workspace, patch)
+    if patch is None:
+        return probe(workspace, report)
+    commit = git(
+        workspace, "-c", "user.name=Harpy Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgsign=false", "commit-tree", git(workspace, "write-tree"),
+        "-p", report["revision"], "-m", "Seal ticket fixture candidate",
+    )
+    git(workspace, "update-ref", f"refs/harpy/candidates/calibration/{commit}", commit)
+    return {**verify_sealed_fixture(workspace, commit), **report, "candidateRevision": commit}
+
+
+def probe(workspace, report):
     log = workspace / "fixture.log"
     with log.open("w") as output:
         # Run within the Harpy package so its build hooks provide SQLite.
         process = subprocess.Popen([
             "dart", "run", str((workspace / "app.dart").relative_to(ROOT)),
-        ], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
+        ], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, env={
+            "PATH": os.environ.get("PATH", os.defpath),
+            "HOME": str(workspace),
+            "TMPDIR": str(workspace),
+            "PUB_CACHE": os.environ.get("PUB_CACHE", str(Path.home() / ".pub-cache")),
+            "DART_SUPPRESS_ANALYTICS": "true",
+        })
         try:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + 45
             while time.monotonic() < deadline and process.poll() is None:
                 match = re.search(r"^HARPY_FIXTURE_PORT=(\d+)$", log.read_text(), re.MULTILINE)
                 if match:
@@ -150,7 +171,7 @@ def verify_fixture(workspace, patch):
                     process.wait(timeout=3)
 
 
-def main():
+def calibrate():
     with tempfile.TemporaryDirectory(
         prefix="harpy-ticket-pilot-", dir=ROOT / ".dart_tool",
     ) as directory:
@@ -174,6 +195,52 @@ def main():
     assert bad["checks"]["anonymous-denied"]
     for check in ("api-tenant-scope", "html-tenant-scope", "html-escaping"):
         assert not bad["checks"][check]
+
+
+def verify_sealed_fixture(checkout, revision):
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision):
+        raise ValueError("Specify the full candidate commit SHA.")
+    if git(checkout, "rev-parse", "--verify", f"{revision}^{{commit}}") != revision:
+        raise ValueError("The candidate SHA must identify a commit.")
+    refs = git(
+        checkout, "for-each-ref", "--points-at", revision,
+        "--format=%(refname)", "refs/harpy/candidates",
+    )
+    if not any(ref.endswith(f"/{revision}") for ref in refs.splitlines()):
+        raise ValueError("The provided commit has no Harpy candidate seal.")
+
+    entry = git(checkout, "ls-tree", revision, "--", "app.dart")
+    match = re.fullmatch(r"100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})\tapp\.dart", entry)
+    if not match:
+        raise ValueError("The synthetic fixture must include a regular top-level app.dart.")
+    blob = match[1]
+    if int(git(checkout, "cat-file", "-s", blob)) > 65536:
+        raise ValueError("The synthetic fixture app.dart exceeds 64 KiB.")
+    with tempfile.TemporaryDirectory(
+        prefix="harpy-sealed-ticket-", dir=ROOT / ".dart_tool",
+    ) as directory:
+        workspace = Path(directory)
+        (workspace / "app.dart").write_bytes(git(checkout, "cat-file", "blob", blob, raw=True))
+        return probe(workspace, {"revision": revision})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trusted-fixture-checkout", type=Path)
+    parser.add_argument("--candidate", help="Full SHA of a sealed synthetic ticket candidate")
+    args = parser.parse_args()
+    if args.trusted_fixture_checkout is None and args.candidate is None:
+        calibrate()
+        return
+    if args.trusted_fixture_checkout is None or args.candidate is None:
+        parser.error("--trusted-fixture-checkout and --candidate must be supplied together")
+    try:
+        report = verify_sealed_fixture(args.trusted_fixture_checkout, args.candidate)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        parser.exit(1, f"Could not verify the sealed fixture. {error}\n")
+    print(json.dumps(report, indent=2))
+    if report["verdict"] != "passed":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

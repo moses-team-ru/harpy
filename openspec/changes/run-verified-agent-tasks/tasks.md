@@ -6,7 +6,16 @@
 
 ## 2. Candidate execution
 
-- [ ] 2.1 Implement isolated candidate workspaces, explicit policy checks, and bounded diff capture.
+- [x] 2.1 Create separate Git candidate worktrees for the terminal and bound diff capture.
 - [ ] 2.2 Add run lifecycle, cancellation, and cleanup with a deterministic fake adapter.
 - [ ] 2.3 Test failure and cancellation paths and validate reports for secrets and reproducibility.
 - [ ] 2.4 Verify the full ticket workflow using the supported provider and coordination profiles.
+- [ ] 2.5 Apply the enrolled runner's process isolation policy before launching an agent. Local candidate verification isolation does not qualify the agent process.
+
+## Current implementation
+
+The independent ticket probe has good and bad calibration cases. The run store
+freezes check identifiers and links evidence to a candidate digest. The
+terminal creates candidate worktrees and verifies reviewed revisions locally.
+The standalone verifier still needs to run the frozen bundle with a qualified
+worker and bind the independent observations to the scenario report.

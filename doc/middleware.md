@@ -494,9 +494,9 @@ void main() {
 
 - **[HTTP Components](http.md)** - Request and Response objects
 - **[Routing System](routing.md)** - Route-specific middleware
-- **[Authentication](authentication.md)** - Authentication middleware details
+- **[Authentication](#authentication-middleware)** - Authentication middleware details
 - **[Configuration](configuration.md)** - Middleware configuration
-- **[Security](security.md)** - Security middleware patterns
+- **[Security](../skills/harpy-development/references/security.md)** - Security middleware patterns
 
 ---
 

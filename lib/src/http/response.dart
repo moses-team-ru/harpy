@@ -1,3 +1,4 @@
+// Keep the fluent status and header setters chainable.
 // ignore_for_file: avoid_returning_this
 
 import 'dart:convert';

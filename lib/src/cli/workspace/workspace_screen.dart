@@ -730,9 +730,13 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     final tone = running
         ? (stopping ? _warning : _blue)
         : _feedbackTone(outcome);
+    final commit = project.checkCandidateCommit;
+    final pipeline = commit == null
+        ? 'Local pipeline'
+        : 'Candidate · ${commit.substring(0, 12)}';
     return [
       _title('CHECKS · ${project.name}', _Panel.checks),
-      _line('  Local pipeline  ·  $status', '$tone$_bold'),
+      _line('  $pipeline  ·  $status', '$tone$_bold'),
       _buttons(width, left, 5, _Panel.checks, [
         (
           running ? (stopping ? 'Stopping…' : 'Stop') : 'Run local checks',

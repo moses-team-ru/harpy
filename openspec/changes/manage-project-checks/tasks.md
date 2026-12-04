@@ -2,7 +2,7 @@
 
 - [ ] 1.1 Define project, worktree, connection, revision, run, step, attempt, and request identities and state transitions.
 - [ ] 1.2 Specify the versioned local profile format, execution default, validation diagnostics, source editor behavior, and migration handling.
-- [ ] 1.3 Record the existing terminal commands, standalone CLI and JSON behavior, and agent acceptance contract as compatibility checks.
+- [x] 1.3 Record the existing terminal commands, standalone CLI and JSON behavior, and agent acceptance contract as compatibility checks.
 
 - [ ] 1.4 Verify both hosted provider dispatch contracts and identify supported pinning mechanisms, if any. Record the ref-only fallback and the behavior for missing or ambiguous run identities.
 
@@ -40,3 +40,10 @@
 - [ ] 6.1 Exercise the complete flow in the Harpy repository and a GitLab test project, including configure, local run, reconnect, CI run, failure investigation, and retry.
 - [ ] 6.2 Document profile configuration, worktree scope, connection setup, supported actions, combined flow, recovery, and retention.
 - [ ] 6.3 Verify the documentation against behavior and run Dart formatting, analysis, tests, the terminal smoke test, and strict OpenSpec validation before archiving.
+
+## Current implementation
+
+The built-in Checks view runs a fixed Dart pipeline and displays local output.
+Candidate verification stores results for a reviewed commit. Configurable
+profiles, a durable local executor, connected GitHub Actions and GitLab CI,
+and combined execution remain open.

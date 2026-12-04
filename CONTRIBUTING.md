@@ -17,9 +17,7 @@ dart run bin/harpy.dart verify
 
 Run the SQLite example from the repository root.
 
-```bash
-dart run example/sqlite_example.dart
-```
+See [Runnable examples](doc/examples.md) for setup and run commands.
 
 ## OpenSpec Workflow
 

@@ -81,6 +81,56 @@ void main() {
     expect(await manager.getExecutedMigrations(), {'001'});
   });
 
+  test(
+    'reports status as a named table and index migrate and roll back',
+    () async {
+      await db.query(
+        'CREATE TABLE old_items (id INTEGER PRIMARY KEY, name TEXT)',
+      );
+      await manager.initialize();
+      final migration = Migration(
+        version: '001',
+        description: 'Rename items and enforce unique names',
+        up: (schema) async {
+          await schema.renameTable('old_items', 'items');
+          await schema.createIndex('items_name', 'items', [
+            'name',
+          ], unique: true);
+        },
+        down: (schema) async {
+          await schema.dropIndex('items_name');
+          await schema.renameTable('items', 'old_items');
+        },
+      );
+      manager.addMigration(migration);
+
+      final pending = (await manager.getStatus()).single;
+      expect(pending.migration, same(migration));
+      expect(pending.isExecuted, isFalse);
+
+      expect(await manager.migrate(), ['001']);
+      expect((await manager.getStatus()).single.isExecuted, isTrue);
+      expect(await hasTable(db, 'old_items'), isFalse);
+      final result = await db.query(
+        'SELECT name, "unique" FROM pragma_index_list(?)',
+        ['items'],
+      );
+      final index = result.rows.single;
+      expect(index['name'], 'items_name');
+      expect(index['unique'], 1);
+
+      expect(await manager.rollback(), ['001']);
+      expect((await manager.getStatus()).single.isExecuted, isFalse);
+      expect(await hasTable(db, 'items'), isFalse);
+      expect(await hasTable(db, 'old_items'), isTrue);
+      final oldIndexes = await db.query(
+        'SELECT name FROM pragma_index_list(?)',
+        ['old_items'],
+      );
+      expect(oldIndexes.rows, isEmpty);
+    },
+  );
+
   test('invalid migration history stops apply before executing callbacks',
       () async {
     await db.query('CREATE TABLE _harpy_migrations (wrong_column TEXT)');

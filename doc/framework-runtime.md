@@ -32,6 +32,20 @@ version and canonical input digest. Use `ApprovedActionExecutor` to submit
 and to reauthorize at the worker before an effect. Configure a trusted
 approval lookup and a live membership resolver for your deployment.
 
+For an authenticated HTTP endpoint, resolve the principal and tenant in your
+application, validate the input against the registered action contract, and
+call `ApprovedActionExecutor.submit` with the verified principal, normalized
+input, approval ID and idempotency key. For MCP, bind the same application
+contract through `mcpApprovedAction`. Both paths return the durable job
+snapshot while the authorized worker performs the effect.
+
+After authorizing access to an individual job, inspect its audit trail with
+`queue.audit(tenantId: principal.tenantId, id: job.id)`. For example, an
+approved ticket closure records an `approvedSubmission` decision followed by
+a `succeeded` transition. Use each entry's `at` and `transition` to show the
+timeline. Audit entries can include an approval reference for authorized
+reviewers.
+
 ## Runtime MCP
 
 Mount `McpServer.middleware()` with Harpy's `use` method before middleware

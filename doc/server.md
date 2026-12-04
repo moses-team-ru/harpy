@@ -606,7 +606,7 @@ void main() {
 - **[Configuration](configuration.md)** - Server configuration
 - **[Middleware System](middleware.md)** - Server middleware
 - **[HTTP Components](http.md)** - Request/response handling
-- **[Deployment Guide](deployment.md)** - Production deployment
+- **[Container deployment](#dockerfile)** - Production deployment
 
 ---
 

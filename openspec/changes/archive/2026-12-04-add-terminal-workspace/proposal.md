@@ -7,8 +7,8 @@ Agents, candidate patches, files, database state, and verification results curre
 ## What Changes
 
 - Add a keyboard-first terminal workspace with a searchable project and workspace switcher.
-- Show files, repository status and diffs, database schemas and migration status, and active and recent agent runs.
-- Link proposed changes, approvals, and check results to the exact project, workspace, or candidate.
+- Show files, repository status and diffs, database schemas and migration status, and retained local candidates.
+- Link reviewed diffs, confirmation, and isolated check results to the exact candidate.
 - Keep the interactive interface and non-interactive commands on the same inspection and harness services.
 
 ## Capabilities

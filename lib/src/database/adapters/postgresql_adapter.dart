@@ -1,5 +1,3 @@
-// ignore_for_file: avoid-dynamic
-
 import 'dart:async';
 
 import 'package:collection/collection.dart';

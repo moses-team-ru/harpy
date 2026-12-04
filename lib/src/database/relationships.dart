@@ -2,7 +2,6 @@
 ///
 /// This library provides a comprehensive system for managing relationships
 /// between models, including BelongsTo, HasMany, BelongsToMany, and HasOne relationships.
-// ignore_for_file: library_names
 library;
 
 import 'package:collection/collection.dart';

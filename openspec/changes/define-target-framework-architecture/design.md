@@ -379,7 +379,7 @@ gate. Each new capability is owned by the umbrella change until split into
 implementation changes. A split must name its provider and consumers and
 preserve its acceptance scenarios.
 
-| Active OpenSpec change | Foundation / prerequisite | Gate and target order |
+| OpenSpec change or shipped foundation | Foundation / prerequisite | Gate and target order |
 | --- | --- | --- |
 | `define-harpy-spec` | Reviewed OpenSpec scenarios and check registry | Existing plan path. Add compatibility adapters as evidence contracts evolve. |
 | `inspect-project-for-agents` | Project declarations and checkout scope | Existing inspection. Keep parity for CLI, TUI and local tools. |
@@ -391,7 +391,7 @@ preserve its acceptance scenarios.
 | `run-verified-agent-tasks` | Harpy Spec plan, frozen checker registry and `run-infrastructure` | Standalone verifier and evidence first. Then isolated candidate execution and recovery. |
 | `connect-agent-providers` | Executor admission, normalized run events and scoped secret resolver | Native and ACP conformance can be built in parallel. Verified claims require qualified execution. |
 | `coordinate-agent-runs` | Verified single runs, provider roles and run-service budget/state | Sequential review before parallel comparisons. Publish after group cancellation and comparable evidence pass. |
-| `add-terminal-workspace` | Run and event APIs for remaining run features | Existing local workspace stays usable. Candidate comparison, permissions and evidence views follow the harness gates. |
+| `extend-terminal-run-evidence` | Run and event APIs for remaining run features | Existing local workspace stays usable. Candidate comparison, permissions and evidence views follow the harness gates. |
 | `add-mcp-tool-server` | Application operation and verified-principal contracts, authorized resource query | Deploy read-only tools after OAuth, limits and conformance. Browser session scaffolding can proceed in parallel. Resources/prompts use the same trust and versioning gates. Write registration additionally depends on `support-approved-agent-actions`. |
 | `support-approved-agent-actions` | Application policy, diagnostics and `durable-work` | Publish write tools only after approval binding, atomic reservation and recovery checks pass. |
 

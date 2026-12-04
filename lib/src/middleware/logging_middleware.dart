@@ -39,6 +39,9 @@ class LoggingMiddleware implements Middleware {
     'tracestate',
   };
 
+  static bool _isCredentialHeader(String name) =>
+      _credentialHeaders.contains(name.toLowerCase());
+
   @override
   shelf.Middleware call() =>
       (shelf.Handler innerHandler) => (shelf.Request request) async {
@@ -51,7 +54,7 @@ class LoggingMiddleware implements Middleware {
         if (logHeaders) {
           final headers = {
             for (final header in request.headers.entries)
-              header.key: _credentialHeaders.contains(header.key.toLowerCase())
+              header.key: _isCredentialHeader(header.key)
                   ? '[REDACTED]'
                   : header.value,
           };
@@ -62,7 +65,7 @@ class LoggingMiddleware implements Middleware {
 
         if (logBody &&
             _hasBody(request) &&
-            !request.headers.keys.any(_credentialHeaders.contains) &&
+            !request.headers.keys.any(_isCredentialHeader) &&
             request.mimeType != 'application/x-www-form-urlencoded' &&
             request.mimeType != 'multipart/form-data') {
           forwardedRequest = request.change(body: _preview(request.read()));

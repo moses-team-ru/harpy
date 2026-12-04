@@ -1,5 +1,3 @@
-// ignore_for_file: avoid_equals_and_hash_code_on_mutable_classes, use_setters_to_change_properties, comment_references
-
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -187,7 +185,7 @@ abstract class Model {
   /// Example:
   /// ```dart
   /// final user = User()..name = 'John'..email = 'john@test.com';
-  /// final updatedUser = user.copyWith({'name': 'Jane'});
+  /// final updatedUser = user.copyWith<User>(attributes: {'name': 'Jane'});
   /// // updatedUser.name == 'Jane', updatedUser.email == 'john@test.com'
   /// ```
   T copyWith<T extends Model>({Map<String, Object?>? attributes}) {
@@ -251,8 +249,13 @@ abstract class Model {
   @override
   String toString() => '$runtimeType(${jsonEncode(_attributes)})';
 
-  /// Equality comparison based on primary key
+  /// Equality comparison based on primary key.
+  ///
+  /// A model's key can change when it is saved. Assign a stable key before
+  /// using it as a map key or a member of a set.
   @override
+  // Preserve the public ORM identity contract for persisted models.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! Model) return false;
@@ -276,6 +279,8 @@ abstract class Model {
   }
 
   @override
+  // Keep hashing consistent with the existing primary-key equality.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode {
     final pk = getPrimaryKeyValue();
     if (pk == null) return super.hashCode;
@@ -314,7 +319,9 @@ mixin ActiveRecord on Model {
   /// Global database connection for static methods
   static DatabaseConnection? _globalConnection;
 
-  /// Set global database connection for static methods
+  /// Set global database connection for static methods.
+  // Keep the public method used by existing applications.
+  // ignore: use_setters_to_change_properties
   static void setGlobalConnection(DatabaseConnection connection) =>
       _globalConnection = connection;
 
@@ -544,7 +551,9 @@ mixin ActiveRecord on Model {
   /// );
   /// final filteredUsers = await ActiveRecord.fetchAll<User>(
   ///   where: 'active = ?',
-  ///   parameters: [true],
+  ///   parameters: [
+  ///     true,
+  ///   ],
   ///   orderBy: 'name ASC',
   /// );
   /// ```
@@ -670,7 +679,9 @@ mixin ActiveRecord on Model {
   /// final totalUsers = await ActiveRecord.count<User>();
   /// final activeUsers = await ActiveRecord.count<User>(
   ///   where: 'active = ?',
-  ///   parameters: [true],
+  ///   parameters: [
+  ///     true,
+  ///   ],
   /// );
   /// ```
   static Future<int> count<T extends Model>({
@@ -726,7 +737,9 @@ mixin ActiveRecord on Model {
   /// ```dart
   /// final deletedCount = await ActiveRecord.deleteWhere<User>(
   ///   'active = ?',
-  ///   [false],
+  ///   [
+  ///     false,
+  ///   ],
   /// );
   /// ```
   static Future<int> deleteWhere<T extends Model>(
@@ -985,7 +998,11 @@ mixin Repository<T extends Model> {
   String get tableName;
 
   /// Create a new query builder
-  QueryBuilder<T> query() => QueryBuilder<T>(T, connection);
+  QueryBuilder<T> query() => QueryBuilder<T>(
+    T,
+    connection,
+    modelConstructor: modelConstructor,
+  ).table(tableName);
 
   /// Find model by primary key
   Future<T?> find(Object id) async {

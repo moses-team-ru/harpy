@@ -69,7 +69,18 @@ void main(List<String> arguments) async {
         exitCode = 64;
         break;
       }
-      final checks = await LocalVerification(Directory.current.path).run();
+      final verification = LocalVerification(Directory.current.path);
+      final List<LocalCheck> checks;
+      try {
+        if (verification.isolateCandidate) {
+          final setup = await verification.prepare();
+          checks = setup.exitCode == 0 ? await verification.run() : [setup];
+        } else {
+          checks = await verification.run();
+        }
+      } finally {
+        verification.close();
+      }
       final passed = localChecksPassed(checks);
       if (arguments.length == 2) {
         stdout.writeln(jsonEncode({
@@ -238,7 +249,7 @@ Examples:
   harpy version         Show framework version
 
 Note: Each created project will have its own CLI tool in bin/<project_name>.dart
-      with commands like 'serve', 'migrate', 'task' for project-specific operations.
+      with commands like 'serve' and 'task' for project-specific operations.
 
 For more information: https://github.com/moses-team-ru/harpy
 ''');
@@ -382,9 +393,9 @@ The project includes a CLI tool for managing your application:
   dart run bin/$projectName.dart serve
   ```
 
-- **migrate** - Run database migrations (when configured)
+- **task** - Create or list task classes
   ```bash
-  dart run bin/$projectName.dart migrate
+  dart run bin/$projectName.dart task help
   ```
 
 - **version** - Show version information
@@ -450,7 +461,7 @@ build/
         ' '
         '💡 Available CLI commands:'
         '  dart run bin/$projectName.dart serve    # Start the server'
-        '  dart run bin/$projectName.dart migrate  # Run migrations'
+        '  dart run bin/$projectName.dart task help  # Manage tasks'
         '  dart run bin/$projectName.dart help     # Show help'
         ' '
         'Your API will be available at http://localhost:3000');

@@ -6,8 +6,8 @@ import 'package:path/path.dart' as path;
 
 /// A process-backed development session in a separate Git worktree.
 class DevelopmentSession {
-  /// Embeds the worktree produced for this session.
-  DevelopmentSession._(this.directory, this.executable);
+  /// Opens a session in a candidate worktree created by Harpy.
+  DevelopmentSession(this.directory, this.executable, this.candidateId);
 
   /// Absolute path to the candidate workspace.
   final String directory;
@@ -15,36 +15,13 @@ class DevelopmentSession {
   /// Provider executable pinned to this session.
   final String executable;
 
+  /// Persistent identity of this candidate.
+  final String candidateId;
+
   Process? _process;
   String? _sessionId;
   bool _cancelled = false;
   Completer<int>? _interrupted;
-
-  /// Creates a detached candidate from the selected project's HEAD.
-  static Future<DevelopmentSession> create(
-      String root, String executable) async {
-    final candidate = await Directory.systemTemp.createTemp('harpy-worktree-');
-    final result = await Process.run('git', [
-      '-c',
-      'core.hooksPath=${Platform.isWindows ? 'NUL' : '/dev/null'}',
-      '-c',
-      'core.fsmonitor=false',
-      '-C',
-      root,
-      'worktree',
-      'add',
-      '--detach',
-      candidate.path,
-      'HEAD',
-    ]);
-    if (result.exitCode != 0) {
-      if (candidate.listSync().isEmpty) await candidate.delete();
-      throw const FormatException(
-          'Could not create a candidate from the current commit.');
-    }
-    return DevelopmentSession._(
-        candidate.resolveSymbolicLinksSync(), executable);
-  }
 
   /// Requests termination of the running turn.
   void cancel() {

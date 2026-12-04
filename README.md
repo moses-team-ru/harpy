@@ -72,6 +72,8 @@ Complete documentation is available in the [`doc/`](doc/) folder:
 - **[🔧 Middleware](doc/middleware.md)** - Authentication, CORS, logging, and custom middleware
 - **[🛣️ Routing](doc/routing.md)** - URL routing and parameter extraction
 - **[🖥️ Server](doc/server.md)** - Server implementation and deployment
+- **[Runnable examples](doc/examples.md)** - HTTP APIs, SQLite, ORM, scheduling, and protected routes
+- **[Release checklist](doc/release-1.0.0.md)** - Harpy 1.0.0 pilot and publication
 - **[OpenSpec requirements](openspec/specs/)** - Framework behavior and scenarios
 
 ## Quick Start
@@ -108,7 +110,7 @@ with `dart run bin/my_api.dart serve`.
 
 The generated project includes:
 - `lib/main.dart` - Main application code
-- `bin/my_api.dart` - CLI management tool with commands: serve, migrate, help, version
+- `bin/my_api.dart` - Project CLI with `serve`, `task`, `help`, and `version`
 
 ### Basic Usage
 
@@ -885,7 +887,7 @@ open workspace.
   metadata and diagnostics from the shell. New projects include
   `harpy.project.json`. The report lists its declared routes and migrations
   as partial offline metadata, and includes the supported local checks.
-- **Skills** cover setup, HTTP resources, data, and verification. Use
+- **Skills** cover setup, HTTP resources, data, verification, and security. Use
   `/skill` to list workflows, `/skill resource` to pin a workflow to the
   workspace, or `/skill auto` to let the profile choose. The CLI exposes
   the same instructions through `harpy skill <name>`. Add `--json` to see the
@@ -913,6 +915,32 @@ open workspace.
 See [Framework runtime](doc/framework-runtime.md) for typed contracts, browser
 forms, jobs, OAuth-protected MCP, and the verified run workflow.
 
+### Review and apply a candidate
+
+Start Harpy from the source checkout on the Git branch where you intend to
+apply the change. After the agent turn, use `/candidate list` to find retained
+work or `/candidate <id>` to open its checkout. `/candidate` opens the latest
+candidate. Starting another conversation or restarting Harpy preserves
+candidate worktrees.
+
+1. Run `/candidate review <id>` and review the diff against the original
+   branch tip. The review identifies the exact Git commit and includes
+   non-ignored new files.
+2. Run `/candidate verify <id>`. Harpy resolves dependencies offline and runs
+   Dart analysis and tests in an isolated checkout of the reviewed commit.
+   It requires bubblewrap on Linux or sandbox-exec on macOS. Populate the
+   Dart package cache first. Linux checks have a private loopback interface
+   and macOS checks have sockets disabled. Review and verify again after
+   editing the candidate. Use `/candidate checks <id>` to reopen the results.
+3. Run `/candidate apply <id>` and confirm with Enter or the command it
+   displays. Harpy fast-forwards the original branch if the destination is
+   clean and still at the recorded base. If the destination has local edits
+   or has moved, the candidate remains available for review.
+4. Use `/candidate discard <id>` and confirm to remove a draft worktree and
+   its seal references. Harpy also removes superseded seals and seals for
+   applied candidates. Unreferenced Git objects expire through normal Git
+   housekeeping.
+
 The shell provides offline project metadata and verification results,
 including machine-readable output for scripts.
 
@@ -926,7 +954,7 @@ Preview a committed Harpy Spec task with
 `harpy spec plan <manifest> --json --ref <reviewed-commit>`. The plan records
 the Git revision, the hashes of the task documents, the workspace policy,
 and the registered checks mapped to each scenario. See the
-[Harpy Spec contract](openspec/changes/define-harpy-spec/design.md) for the
+[Harpy Spec contract](openspec/changes/archive/2026-12-04-define-harpy-spec/design.md) for the
 manifest and registry formats.
 
 ## 🏗 Project Structure
@@ -1012,8 +1040,6 @@ export JWT_SECRET=super-secret-key
   - Add query optimization hints
 
 - [ ] **Advanced ORM Features**
-  - Model relationships (One-to-Many, Many-to-Many)
-  - Lazy loading and eager loading
   - Model validation and serialization
   - Schema synchronization
 

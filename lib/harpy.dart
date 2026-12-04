@@ -40,7 +40,6 @@ export 'src/observability/otlp_http.dart';
 export 'src/providers/provider_readiness.dart';
 export 'src/routing/route.dart';
 export 'src/routing/router.dart';
-export 'src/runs/check_secrets.dart';
 export 'src/runs/frozen_run_plan.dart';
 export 'src/runs/run_events_http.dart';
 export 'src/runs/run_store.dart';

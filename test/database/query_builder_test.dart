@@ -300,15 +300,20 @@ void main() {
       expect(result, isA<Future<int>>());
     });
 
-    test('should execute insert operation', () {
-      // Test only that insert method exists and returns correct type signature
-      // Actual execution would require model mapping implementation
-      expect(
-        () => testQuery.insert(
-          <String, Object?>{'name': 'New User', 'email': 'new@example.com'},
-        ),
-        throwsA(isA<UnimplementedError>()),
-      );
+    test('hydrates the inserted model with its generated key', () async {
+      ModelRegistry.register<QueryBuilderTest>(QueryBuilderTest.new);
+      addTearDown(ModelRegistry.clear);
+
+      final inserted = await testQuery.insert({
+        'name': 'New User',
+        'email': 'new@example.com',
+      });
+
+      expect(inserted.id, 1);
+      expect(inserted.name, 'New User');
+      expect(inserted.email, 'new@example.com');
+      expect(inserted.exists, isTrue);
+      expect(inserted.connection, same(mockConnection));
     });
   });
 

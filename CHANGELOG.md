@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Persist agent candidates across terminal sessions, review and check sealed
+  Git commits, and explicitly fast-forward clean destinations to a checked
+  candidate.
 - Preview and generation for tenant-scoped SQLite resources with JSON and
   server-rendered HTML, synthetic tests, and OpenSpec drafts.
 - Stripe webhook signature verification and a durable SQLite inbox for
@@ -49,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Generate distinct task files and report duplicate names without overwriting
+  existing tasks. Remove the migration placeholder from new project CLIs.
+- Allocate loopback ports dynamically in HTTP routing tests.
 - Preserve file and Git selection highlights while previewing. Show formatted
   Markdown from Git and hide the caret while reading a preview.
 

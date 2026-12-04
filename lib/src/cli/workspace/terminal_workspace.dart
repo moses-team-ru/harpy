@@ -7,6 +7,8 @@ import 'package:harpy/src/cli/harpy_context.dart';
 import 'package:harpy/src/cli/skill_manifest.dart';
 import 'package:harpy/src/cli/startup_mark.dart';
 import 'package:harpy/src/cli/workspace/agent_session.dart';
+import 'package:harpy/src/cli/workspace/candidate_git.dart';
+import 'package:harpy/src/cli/workspace/candidate_store.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
 import 'package:harpy/src/cli/workspace/workspace_data.dart';
 import 'package:harpy/src/cli/workspace/workspace_database.dart';
@@ -16,6 +18,7 @@ import 'package:harpy/src/runs/run_store.dart';
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
+part 'workspace_candidates.dart';
 part 'workspace_preview.dart';
 part 'workspace_preview_syntax.dart';
 
@@ -230,6 +233,7 @@ class _Project {
   _Project(this.root)
     : files = workspaceFiles(root, '.'),
       board = WorkspaceBoard(root),
+      candidates = CandidateStore(root),
       settings = WorkspaceSettings(root);
 
   final String root;
@@ -251,6 +255,11 @@ class _Project {
   int databaseIndex = 0;
   int previewOffset = 0;
   final WorkspaceBoard board;
+  final CandidateStore candidates;
+  _Project? candidateSource;
+  String? openCandidateId;
+  bool candidateActionRunning = false;
+  ({String id, String commit})? candidateConfirmation;
   final WorkspaceSettings settings;
   List<WorkspaceTask> tasks = [];
   int taskCursor = 0;
@@ -266,6 +275,7 @@ class _Project {
   int conversationScroll = 0;
   _TurnResult? turnResult;
   LocalVerification? verification;
+  String? checkCandidateCommit;
   String? runningCheck;
   List<LocalCheck>? checks;
   int checkIndex = 0;
@@ -299,6 +309,7 @@ class _Project {
   String draft = '';
   final attachments = <String>[];
   String? previewTitle;
+  String? previewConfirmCommand;
   String preview = '';
   _PreviewFormat previewFormat = _PreviewFormat.text;
   WorkspaceChange? previewChange;
@@ -1043,7 +1054,11 @@ class _TerminalWorkspace {
       case _Panel.checks:
         if (!project.checksLogOpen) _openCheckLog(project.checkIndex);
       case _Panel.composer:
-        final input = project.composer.text.trim();
+        var input = project.composer.text.trim();
+        if (input.isEmpty) {
+          input = project.previewConfirmCommand ?? '';
+          project.previewConfirmCommand = null;
+        }
         if (input.isEmpty) return;
         project.composer = _TextInput();
         if (input.startsWith('/')) {
@@ -1187,12 +1202,7 @@ class _TerminalWorkspace {
       case _SlashCommand.stop:
         _stopAgent(_project);
       case _SlashCommand.candidate:
-        final candidate = _project.developmentSession;
-        if (candidate == null) {
-          _notice = 'No candidate workspace for this project';
-        } else {
-          _select(_register(candidate.directory));
-        }
+        await _candidateCommand(value);
       case _SlashCommand.newSession:
         if (_project.agentRunning) {
           _notice = 'Stop the active turn before starting a new session';
@@ -1206,7 +1216,6 @@ class _TerminalWorkspace {
           _notice = 'New agent session';
         }
       case _SlashCommand.verify:
-        _focus(_Panel.checks);
         await _verify(_project);
       case _SlashCommand.checks:
         _project.checksLogOpen = false;
@@ -1596,10 +1605,12 @@ class _TerminalWorkspace {
     _PreviewFormat format = _PreviewFormat.text,
     WorkspaceChange? change,
     bool diff = false,
+    String? confirmCommand,
   }) {
     _previewRequest++;
     _project
       ..previewTitle = title
+      ..previewConfirmCommand = confirmCommand
       ..preview = content
       ..previewFormat = format
       ..previewChange = change
@@ -1615,6 +1626,7 @@ class _TerminalWorkspace {
     _previewRequest++;
     _project
       ..previewTitle = null
+      ..previewConfirmCommand = null
       ..previewChange = null
       ..previewIsDiff = false
       ..preview = ''
@@ -1689,12 +1701,10 @@ class _TerminalWorkspace {
       _SlashCommand.taskSpec => _specChoices(value),
       _SlashCommand.project => _fileChoices(value, directoriesOnly: true),
       _SlashCommand.find => _fileChoices(value),
+      _SlashCommand.candidate => _candidateChoices(value),
       _SlashCommand.skill => [
         'auto',
-        'setup',
-        'resource',
-        'data',
-        'checks',
+        ...harpySkillNames,
       ].where((skill) => skill.startsWith(value)),
       _SlashCommand.connect when value.startsWith('sqlite ') => _fileChoices(
         value.substring(7),
@@ -1877,13 +1887,18 @@ class _TerminalWorkspace {
       _notice = 'Turn failed · see session output';
       return;
     }
-    if (project.agentRunning) {
+    if (project.agentRunning || project.candidateActionRunning) {
       project.composer = _TextInput(prompt);
-      _notice = 'An agent turn is running. Use /stop to cancel it.';
+      _notice = project.agentRunning
+          ? 'An agent turn is running. Use /stop to cancel it.'
+          : 'A candidate action is running.';
       return;
     }
 
-    if (project.developmentSession?.executable != agent.executable) {
+    final previousSession = project.developmentSession;
+    if (previousSession != null &&
+        (previousSession.executable != agent.executable ||
+            !Directory(previousSession.directory).existsSync())) {
       project.developmentSession = null;
     }
     project
@@ -1903,9 +1918,20 @@ class _TerminalWorkspace {
     _notice = 'Starting ${agent.name} turn';
     _logTurn(project, prompt, role: _ChatRole.user);
     var outcome = _TurnResult.failed;
+    RandomAccessFile? candidateLock;
     try {
       final session = project.developmentSession ??=
-          await DevelopmentSession.create(project.root, agent.executable);
+          await _createDevelopmentSession(project, agent.executable, task?.id);
+      candidateLock = project.candidates.lock(session.candidateId);
+      final record = _candidateRecord(project, session.candidateId);
+      if (record.applied) {
+        project.developmentSession = null;
+        throw const FormatException(
+          'Candidate already applied. Submit again to start a new candidate.',
+        );
+      }
+      final git = await _candidateGit(project, record);
+      await git.validateWorktree(session.directory);
       if (project.cancelRequested) return;
       if (identical(project, _project)) {
         _notice = '${agent.name} running · ${session.name}';
@@ -1988,6 +2014,7 @@ class _TerminalWorkspace {
         _notice = 'Turn failed · see session output';
       }
     } finally {
+      candidateLock?.closeSync();
       project.agentRunning = false;
       project.agentClock.stop();
       project.turnResult = project.cancelRequested
@@ -2059,15 +2086,35 @@ class _TerminalWorkspace {
     }
   }
 
-  Future<void> _verify(_Project project) async {
+  Future<List<LocalCheck>?> _verify(
+    _Project project, {
+    String? directory,
+    String? candidateCommit,
+    Future<void> Function()? checkRevision,
+  }) async {
     if (project.verification != null) {
       _notice = 'Local checks are already running';
-      return;
+      return null;
     }
-    final verification = LocalVerification(project.root);
+    if (candidateCommit == null && project.candidateActionRunning) {
+      _notice = 'A candidate action is running.';
+      return null;
+    }
+    if (candidateCommit == null &&
+        (project.candidateSource != null || isManagedCandidateCheckout(project.root))) {
+      _notice = 'Review this checkout and run /candidate verify.';
+      _draw();
+      return null;
+    }
+    _focus(_Panel.checks);
+    final verification = LocalVerification(
+      directory ?? project.root,
+      isolateCandidate: candidateCommit != null,
+    );
     final results = <LocalCheck>[];
     project
       ..verification = verification
+      ..checkCandidateCommit = candidateCommit
       ..checks = results
       ..checkIndex = 0
       ..checksLogOpen = false
@@ -2075,6 +2122,23 @@ class _TerminalWorkspace {
       ..checksCancelled = false
       ..cancelledCheck = null;
     try {
+      if (candidateCommit != null) {
+        if (identical(project, _project)) {
+          _notice = 'Resolving candidate dependencies from the local cache';
+          _draw();
+        }
+        final setup = await verification.prepare();
+        if (project.checksCancelled || _closed.isCompleted) return null;
+        if (setup.exitCode != 0) {
+          project.checks = null;
+          if (!_closed.isCompleted && identical(project, _project)) {
+            _show('Candidate dependencies', formatLocalChecks([setup]));
+            _notice = 'Candidate dependency setup failed';
+          }
+          return [setup];
+        }
+        await checkRevision?.call();
+      }
       await verification.run(
         onStart: (command) {
           project.runningCheck = command;
@@ -2085,18 +2149,34 @@ class _TerminalWorkspace {
         },
         onResult: results.add,
       );
-      if (!project.checksLogOpen && !project.checksCancelled) {
+      if (project.checksCancelled || _closed.isCompleted) {
+        if (candidateCommit == null && _stillViewing(project)) {
+          _notice = 'Local checks cancelled';
+        }
+        return null;
+      }
+      await checkRevision?.call();
+      if (project.checksCancelled || _closed.isCompleted) return null;
+      if (!project.checksLogOpen) {
         final failed = results.indexWhere((result) => result.exitCode != 0);
         if (failed >= 0) project.checkIndex = failed;
       }
-      if (!_closed.isCompleted && identical(project, _project)) {
+      if (candidateCommit == null && _stillViewing(project)) {
         _notice = 'Local checks ${_checksOutcome(project)}';
       }
+      return results;
+    } on FormatException {
+      project.checks = null;
+      rethrow;
     } finally {
       project
         ..verification = null
         ..runningCheck = null;
-      _draw();
+      try {
+        verification.close();
+      } finally {
+        _draw();
+      }
     }
   }
 
@@ -2122,7 +2202,10 @@ class _TerminalWorkspace {
     }
     final agent = _agents[index - 1];
     if (agent.installed) {
-      if (project.developmentSession?.executable != agent.executable) {
+      final previousSession = project.developmentSession;
+    if (previousSession != null &&
+        (previousSession.executable != agent.executable ||
+            !Directory(previousSession.directory).existsSync())) {
         project
           ..developmentSession = null
           ..conversation.clear()
@@ -2152,7 +2235,8 @@ class _TerminalWorkspace {
       (_SlashCommand.skill, '', 'List workflows'),
       (_SlashCommand.skill, '<name|auto>', 'Select a workflow'),
       (_SlashCommand.stop, '', 'Stop the active turn'),
-      (_SlashCommand.candidate, '', 'Open the candidate workspace'),
+      (_SlashCommand.candidate, '', 'Open the latest candidate'),
+      (_SlashCommand.candidate, '<action> [ID]', 'List, review, verify, apply, or discard a candidate'),
       (_SlashCommand.newSession, '', 'Start a new session'),
       (_SlashCommand.draft, '', 'Edit the local draft'),
       (_SlashCommand.clear, '', 'Clear the local draft'),
