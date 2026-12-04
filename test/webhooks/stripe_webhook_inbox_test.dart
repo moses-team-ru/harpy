@@ -219,4 +219,96 @@ void main() {
       }
     },
   );
+
+  test(
+    'migrates a legacy receipt to the queue and retries its local effect',
+    () async {
+      final legacy = sqlite.sqlite3.open(dbPath);
+      try {
+        legacy
+          ..execute('''
+        CREATE TABLE _harpy_stripe_inbox (
+          account TEXT NOT NULL,
+          event_id TEXT NOT NULL,
+          payload BLOB,
+          received_at INTEGER NOT NULL,
+          processed_at INTEGER,
+          PRIMARY KEY (account, event_id),
+          CHECK ((processed_at IS NULL) = (payload IS NOT NULL))
+        )
+        ''')
+          ..execute(
+            'INSERT INTO _harpy_stripe_inbox VALUES (?, ?, ?, ?, NULL)',
+            [account, 'evt_harpy_fixture', body, now.millisecondsSinceEpoch],
+          )
+          ..execute('CREATE TABLE effects (event_id TEXT PRIMARY KEY)');
+      } finally {
+        legacy.close();
+      }
+      var time = now;
+      DurableWorkQueue queue() => DurableWorkQueue(
+        databasePath: dbPath,
+        definitions: [StripeWebhookInbox.durableJobDefinition],
+        clock: () => time,
+      );
+      final target = inbox()..initialize();
+      final firstWorker = queue()..initialize();
+      final job = target.dispatchNext(firstWorker)!;
+      expect(target.dispatchNext(firstWorker), isNull);
+      expect((await deliver(target, body, signature)).statusCode, 204);
+      expect(
+        await target.processNext((_, _) => fail('already queued')),
+        isFalse,
+      );
+      final lease = target.claimQueued(firstWorker)!;
+      expect(lease.job.id, job.id);
+      expect(lease.payload, {'eventId': 'evt_harpy_fixture'});
+      expect(
+        () => target.processQueued(firstWorker, lease, (
+          event,
+          transaction,
+        ) async {
+          transaction.database.execute('INSERT INTO effects VALUES (?)', [
+            event.id,
+          ]);
+        }),
+        throwsStateError,
+      );
+      expect(
+        () => target.processQueued(firstWorker, lease, (event, transaction) {
+          transaction.database.execute('INSERT INTO effects VALUES (?)', [
+            event.id,
+          ]);
+          throw StateError('fixture rollback');
+        }),
+        throwsStateError,
+      );
+      expect(firstWorker.fail(lease).state, DurableJobState.queued);
+
+      time = now.add(const Duration(seconds: 1));
+      final restarted = queue();
+      final retry = target.claimQueued(restarted)!;
+      final completed = target.processQueued(restarted, retry, (
+        event,
+        transaction,
+      ) {
+        expect(event.id, 'evt_harpy_fixture');
+        expect(event.account, account);
+        transaction.database.execute('INSERT INTO effects VALUES (?)', [
+          event.id,
+        ]);
+      });
+      expect(completed.state, DurableJobState.succeeded);
+      expect((await deliver(target, body, signature)).statusCode, 204);
+      expect(target.dispatchNext(restarted), isNull);
+      expect(target.claimQueued(restarted), isNull);
+      final inspected = restarted.transaction(
+        (transaction) => transaction.database
+            .select('SELECT event_id, payload FROM _harpy_stripe_inbox')
+            .single,
+      );
+      expect(inspected['event_id'], 'evt_harpy_fixture');
+      expect(inspected['payload'], isNull);
+    },
+  );
 }

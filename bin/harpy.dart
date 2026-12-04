@@ -10,9 +10,12 @@ import 'package:harpy/src/cli/project_cli_generator.dart';
 import 'package:harpy/src/cli/project_manifest.dart';
 import 'package:harpy/src/cli/resource_command.dart';
 import 'package:harpy/src/cli/schema_command.dart';
+import 'package:harpy/src/cli/skill_manifest.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
 import 'package:harpy/src/cli/workspace/terminal_workspace.dart';
 import 'package:harpy/src/cli/workspace/workspace_data.dart';
+import 'package:harpy/src/providers/provider_command.dart';
+import 'package:harpy/src/runs/run_command.dart';
 import 'package:talker/talker.dart';
 
 const String packageVersion = '1.0.0';
@@ -46,6 +49,19 @@ void main(List<String> arguments) async {
     case 'create':
       await createProject(arguments.skip(1).toList());
       break;
+    case 'providers':
+      exitCode = runProviderCommand(
+        arguments.skip(1).toList(),
+        root: Directory.current.path,
+        harpyVersion: packageVersion,
+      );
+      break;
+    case 'runs':
+      exitCode = await runRunCommand(
+        arguments.skip(1).toList(),
+        root: Directory.current.path,
+      );
+      break;
     case 'verify':
       if (arguments.length > 2 ||
           (arguments.length == 2 && arguments[1] != '--json')) {
@@ -77,8 +93,42 @@ void main(List<String> arguments) async {
         stdout.write(harpySkillCatalog);
       } else if (arguments.length == 2 && harpySkill(arguments[1]) != null) {
         stdout.write(harpySkill(arguments[1]));
+      } else if (arguments.length == 3 &&
+          ['--json', '--preview'].contains(arguments[2]) &&
+          harpySkill(arguments[1]) != null) {
+        final name = arguments[1];
+        final result = inspectBundledSkill(
+          Directory.current.path,
+          name,
+          packageVersion,
+        )!;
+        stdout.writeln(
+          jsonEncode({
+            ...result,
+            if (arguments[2] == '--preview')
+              'proposedContent': harpySkill(name),
+          }),
+        );
+      } else if (arguments.length == 4 && arguments[2] == '--apply') {
+        try {
+          applyBundledSkill(
+            Directory.current.path,
+            arguments[1],
+            packageVersion,
+            expectedCopy: arguments[3],
+          );
+          stdout.writeln('Installed Harpy skill ${arguments[1]}.');
+        } on FormatException catch (error) {
+          stderr.writeln(error.message);
+          exitCode = 1;
+        } on FileSystemException {
+          stderr.writeln('Unable to update the workspace skill.');
+          exitCode = 1;
+        }
       } else {
-        stderr.writeln('Usage: harpy skill [setup|resource|data|checks]');
+        stderr.writeln(
+          'Usage: harpy skill [name [--json|--preview|--apply EXPECTED_COPY]]',
+        );
         exitCode = 64;
       }
       break;
@@ -100,6 +150,13 @@ void main(List<String> arguments) async {
       exitCode = await runSchemaCommand(arguments.skip(1).toList());
       break;
     case 'spec':
+      if (arguments.elementAtOrNull(1) == 'migrate') {
+        exitCode = await runSpecMigrationCommand(
+          arguments.skip(2).toList(),
+          root: Directory.current.path,
+        );
+        break;
+      }
       if ((arguments.length != 4 && arguments.length != 6) ||
           arguments[1] != 'plan' ||
           arguments[3] != '--json' ||
@@ -154,16 +211,24 @@ Usage:
 Available commands:
   create <project_name>  Create a new Harpy project with local CLI
   inspect --json         Report offline project metadata and diagnostics
-  resource <plan|apply> <declaration.json>
-                         Preview or generate a read-only resource
+  resource <plan|apply|adopt|upgrade> <declaration.json>
+                         Generate resources or review scaffold upgrades
   schema inspect <DSN_ENV> <schema>...
                          Capture PostgreSQL schema metadata as JSON
   schema compare <baseline.json> <proposed.json>
                          Review schema changes offline
   spec plan <manifest> --json [--ref REF]
                          Resolve a committed task and its registered checks
-  verify [--json]       Run local analysis and tests
-  skill [name]          Display built-in Harpy development instructions
+  $specMigrationUsage
+                         Review or apply a Harpy Spec migration
+  providers [PROFILE]    Inspect local provider capabilities
+  providers acp [--initialize-request|--init-response FILE]
+                         Inspect ACP version negotiation
+  $runCommandUsage
+                         Prepare and inspect verified run records
+  verify [--json]       Run checks in a trusted local checkout
+  skill [name [--json|--preview|--apply EXPECTED_COPY]]
+                         Display or inspect bundled Harpy skills
   mcp                   Serve local development tools over stdio
   version               Show Harpy framework version
   help                  Show this help message

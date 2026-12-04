@@ -4,10 +4,13 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
-/// Returns a user-state file keyed by the canonical project root.
-File workspaceStateFile(String category, String root) {
+/// Returns the local user-state directory shared by Harpy clients.
+String workspaceStateDirectory() {
   final env = Platform.environment;
-  final state = env['HARPY_STATE_DIR'] ??
+  return env['HARPY_STATE_DIR'] ??
+      (Platform.isWindows && env['LOCALAPPDATA'] != null
+          ? path.join(env['LOCALAPPDATA']!, 'Harpy')
+          : null) ??
       (env['XDG_STATE_HOME'] != null
           ? path.join(env['XDG_STATE_HOME']!, 'harpy')
           : path.join(
@@ -16,12 +19,16 @@ File workspaceStateFile(String category, String root) {
               'state',
               'harpy',
             ));
-  return File(path.join(
-    state,
+}
+
+/// Returns a user-state file keyed by the canonical project root.
+File workspaceStateFile(String category, String root) => File(
+  path.join(
+    workspaceStateDirectory(),
     category,
     '${sha256.convert(utf8.encode(root))}.json',
-  ));
-}
+  ),
+);
 
 /// Stores explicit workspace choices outside the source tree.
 class WorkspaceSettings {

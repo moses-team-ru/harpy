@@ -8,7 +8,12 @@ typedef _Line = ({
   void Function()? action,
 });
 typedef _Cell = ({String text, String tone, int width});
-typedef _Command = ({String label, void Function() run});
+typedef _Command = ({
+  String group,
+  String syntax,
+  String description,
+  void Function() run,
+});
 typedef _Hit = ({
   int top,
   int bottom,
@@ -332,7 +337,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
       final view = _helpOpen
           ? _hints(expanded: true)
           : _paletteOpen
-          ? _palette(body)
+          ? _palette(width, body)
           : switch (_panel) {
               _Panel.project => _navigator(body),
               _Panel.composer ||
@@ -625,8 +630,14 @@ extension _WorkspaceScreen on _TerminalWorkspace {
         _line(index < shortcuts.length ? '  ${shortcuts[index]}' : '', _blue),
       _line('  [^P Commands]', _button, null, _openPalette),
       _line('  Tab Views · ^D Quit', _muted),
-      if (expanded)
+      if (expanded) ...[
+        _line('  WORKSPACE', '$_surface$_bold'),
+        _line('  Ctrl-O  Workspaces · Ctrl-F  Find a file', _blue),
+        _line('  Tab  Complete commands and paths', _blue),
+        _line('  Ctrl-T  Switch between file and diff', _blue),
+        _line('  Ctrl-R  Refresh', _blue),
         _line('  [Esc Close]', _button, null, () => _helpOpen = false),
+      ],
     ];
   }
 
@@ -653,7 +664,7 @@ extension _WorkspaceScreen on _TerminalWorkspace {
 
   List<_Line> _primary(int width, int height, int left) {
     if (_helpOpen) return _hints(expanded: true);
-    if (_paletteOpen) return _palette(height);
+    if (_paletteOpen) return _palette(width, height);
     return switch (_primaryPanel) {
       _Panel.agents => _agentList(height),
       _Panel.board => _boardView(width, height, left),
@@ -662,24 +673,81 @@ extension _WorkspaceScreen on _TerminalWorkspace {
     };
   }
 
-  List<_Line> _palette(int height) => [
-    _line('  COMMAND PALETTE', '$_surface$_accent'),
-    _line(
-      '  > Search commands: ${_paletteQuery.isEmpty ? 'type to filter' : _paletteQuery}',
-      _paletteQuery.isEmpty ? '$_selected$_inputHint' : _selected,
-    ),
-    ..._items(
-      _filteredCommands.map((command) => command.label).toList(),
-      selected: _paletteCursor,
-      limit: height - 2,
-      empty: 'No matching commands',
-      select: (index) {
-        final command = _filteredCommands[index];
-        _paletteOpen = false;
-        command.run();
-      },
-    ),
-  ];
+  List<_Line> _palette(int width, int height) {
+    final commands = _filteredCommands;
+    final rows = <_Line>[];
+    String? group;
+    var selectedRow = 0;
+    final labelWidth = width >= 56 ? min(30, width ~/ 2) : width;
+    for (final (index, command) in commands.indexed) {
+      if (group != command.group) {
+        group = command.group;
+        rows.add(_line('  ${group.toUpperCase()}', '$_surface$_accent$_bold'));
+      }
+      final selected = index == _paletteCursor;
+      if (selected) selectedRow = rows.length;
+      final marker = selected ? '› ' : '  ';
+      final base = selected ? _selected : '';
+      void activate() => _runPaletteCommand(command);
+      final description = command.description;
+      final sameRow = width - labelWidth >= 18;
+      if (sameRow) {
+        for (final (lineIndex, line) in _wrap(
+          description,
+          width - labelWidth,
+        ).indexed) {
+          rows.add((
+            text: '',
+            tone: '',
+            cells: [
+              (
+                text: lineIndex == 0 ? '$marker${command.syntax}' : '',
+                tone: '$base$_blue$_bold',
+                width: labelWidth,
+              ),
+              (text: line, tone: '$base$_inputHint', width: width - labelWidth),
+            ],
+            panel: null,
+            action: activate,
+          ));
+        }
+      } else {
+        rows.add(
+          _line(
+            '$marker${command.syntax}',
+            '$base$_blue$_bold',
+            null,
+            activate,
+          ),
+        );
+        for (final line in _wrap(description, max(1, width - 4))) {
+          rows.add(_line('    $line', '$base$_inputHint', null, activate));
+        }
+      }
+    }
+    final limit = max(0, height - 3);
+    final start = min(
+      max(0, selectedRow - limit ~/ 2),
+      max(0, rows.length - limit),
+    );
+    return [
+      _line('  COMMAND PALETTE', '$_surface$_accent$_bold'),
+      _inputLine(
+        '  / Search commands: ',
+        _paletteQuery,
+        _paletteQuery.isEmpty ? 'type to filter' : '',
+        width,
+        _selected,
+        null,
+        null,
+      ),
+      if (rows.isEmpty)
+        _line('  No matching commands', _inputHint)
+      else
+        ...rows.skip(start).take(limit),
+      _line('  ↑↓ Move · Enter/Click · Esc Close', '$_surface$_inputHint'),
+    ];
+  }
 
   List<_Line> _agentList(int height) => [
     _title('AGENTS', _Panel.agents),

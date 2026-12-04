@@ -3,14 +3,19 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
+import 'package:harpy/src/security/unique_json.dart';
 import 'package:path/path.dart' as path;
 
+part 'resource_evolution.dart';
 part 'resource_templates.dart';
 
 final _resourceIdentifier = RegExp(r'^[a-z][a-z0-9_]{0,39}$');
 
-/// Plans or applies the first Harpy resource template.
+/// Plans, generates, adopts or upgrades a Harpy resource recipe.
 int runResourceCommand(List<String> arguments, {required String root}) {
+  if (arguments.firstOrNull == 'adopt' || arguments.firstOrNull == 'upgrade') {
+    return _evolveResource(arguments, root);
+  }
   if (arguments case [
     final operation,
     final declaration,
@@ -64,7 +69,9 @@ int runResourceCommand(List<String> arguments, {required String root}) {
       return 1;
     }
   }
-  stderr.writeln('Usage: harpy resource <plan|apply> <declaration.json>');
+  stderr.writeln(
+    'Usage: harpy resource <plan|apply|adopt|upgrade> <declaration.json>',
+  );
   return 64;
 }
 
@@ -93,7 +100,9 @@ _ResourceDefinition _definition(String root, String input) {
       throw const FormatException('Resource declaration exceeds 16 KiB.');
     }
     try {
-      decoded = jsonDecode(utf8.decode(bytes));
+      final source = utf8.decode(bytes);
+      requireUniqueJsonKeys(source);
+      decoded = jsonDecode(source);
     } on FormatException {
       throw const FormatException(
         'Resource declaration is not valid UTF-8 JSON.',
@@ -148,7 +157,7 @@ _PathState _targetState(String root, String relative) {
 class _ResourcePlan {
   _ResourcePlan(this.root, _ResourceDefinition definition)
     : files = [
-        for (final entry in _resourceTemplates(definition).entries)
+        for (final entry in _generatedResource(definition, 1).entries)
           (
             relative: entry.key,
             content: entry.value,

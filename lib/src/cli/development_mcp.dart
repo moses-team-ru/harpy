@@ -2,8 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:harpy/src/cli/harpy_context.dart';
+import 'package:harpy/src/cli/skill_manifest.dart';
 
 const _revision = '2025-11-25';
+const _workflowUri = 'harpy://development/workflow';
+const _projectUri = 'harpy://development/project';
+const _reviewPrompt = 'harpy_review';
+
 const _tools = [
   {
     'name': 'harpy_project',
@@ -26,7 +31,7 @@ const _tools = [
       'properties': {
         'name': {
           'type': 'string',
-          'enum': ['setup', 'resource', 'data', 'checks']
+          'enum': ['setup', 'resource', 'data', 'checks'],
         },
       },
       'required': ['name'],
@@ -67,8 +72,9 @@ Future<void> runDevelopmentMcp(String root, String version) async {
     }
     if (method == 'initialize') {
       final params = decoded['params'];
-      final requested =
-          params is Map<String, dynamic> ? params['protocolVersion'] : null;
+      final requested = params is Map<String, dynamic>
+          ? params['protocolVersion']
+          : null;
       const compatible = {'2025-06-18', '2025-03-26', '2024-11-05'};
       if (negotiated || requested is! String) {
         _error(id, -32602, 'Invalid initialization');
@@ -76,9 +82,13 @@ Future<void> runDevelopmentMcp(String root, String version) async {
       }
       negotiated = true;
       _result(id, {
-        'protocolVersion':
-            compatible.contains(requested) ? requested : _revision,
-        'capabilities': {'tools': <String, Object?>{}},
+        'protocolVersion': compatible.contains(requested)
+            ? requested
+            : _revision,
+        'capabilities': {
+          for (final kind in ['tools', 'resources', 'prompts'])
+            kind: <String, Object?>{},
+        },
         'serverInfo': {'name': 'harpy-development', 'version': version},
         'instructions':
             'Use Harpy project facts and workflow conventions to guide development.',
@@ -94,6 +104,78 @@ Future<void> runDevelopmentMcp(String root, String version) async {
       continue;
     }
     switch (method) {
+      case 'resources/list':
+        _result(id, {
+          'resources': [
+            {
+              'uri': _workflowUri,
+              'name': 'Harpy workflow',
+              'mimeType': 'text/markdown',
+            },
+            {
+              'uri': _projectUri,
+              'name': 'Harpy project facts',
+              'mimeType': 'application/json',
+            },
+          ],
+        });
+      case 'resources/read':
+        final params = decoded['params'];
+        final uri = params is Map ? params['uri'] : null;
+        final content = switch (uri) {
+          _workflowUri => (
+            text: '$harpyWorkflow\n$harpySkillCatalog',
+            type: 'text/markdown',
+          ),
+          _projectUri => (
+            text: jsonEncode(harpyProjectFacts(root)),
+            type: 'application/json',
+          ),
+          _ => null,
+        };
+        if (content == null) {
+          _error(id, -32602, 'Unknown Harpy resource');
+        } else {
+          _result(id, {
+            'contents': [
+              {'uri': uri, 'mimeType': content.type, 'text': content.text},
+            ],
+          });
+        }
+      case 'prompts/list':
+        _result(id, {
+          'prompts': [
+            {
+              'name': _reviewPrompt,
+              'description': 'Review a Harpy change against local conventions.',
+            },
+          ],
+        });
+      case 'prompts/get':
+        final params = decoded['params'];
+        if (params is! Map ||
+            params['name'] != _reviewPrompt ||
+            switch (params['arguments']) {
+              null || Map(isEmpty: true) => false,
+              _ => true,
+            }) {
+          _error(id, -32602, 'Unknown prompt or invalid arguments');
+        } else {
+          _result(id, {
+            'messages': [
+              {
+                'role': 'user',
+                'content': {
+                  'type': 'text',
+                  'text':
+                      'Review the current Harpy change for correctness, '
+                      'tenant isolation, targeted verification, '
+                      'and unnecessary complexity. Report concrete findings.',
+                },
+              },
+            ],
+          });
+        }
       case 'tools/list':
         _result(id, {'tools': _tools});
       case 'tools/call':
@@ -107,8 +189,9 @@ Future<void> runDevelopmentMcp(String root, String version) async {
           ('harpy_skill', {'name': final String name})
               when arguments is Map && arguments.length == 1 =>
             harpySkill(name),
-          ('harpy_project', null || Map(isEmpty: true)) =>
-            jsonEncode(harpyProjectFacts(root)),
+          ('harpy_project', null || Map(isEmpty: true)) => jsonEncode(
+            harpyProjectFacts(root),
+          ),
           ('harpy_workflow', null || Map(isEmpty: true)) =>
             '$harpyWorkflow\n$harpySkillCatalog',
           _ => null,
@@ -118,8 +201,13 @@ Future<void> runDevelopmentMcp(String root, String version) async {
         } else {
           _result(id, {
             'content': [
-              {'type': 'text', 'text': text}
+              {'type': 'text', 'text': text},
             ],
+            if ((params['name'], arguments) case (
+              'harpy_skill',
+              {'name': final String name},
+            ))
+              'structuredContent': inspectBundledSkill(root, name, version),
           });
         }
       default:
@@ -131,8 +219,10 @@ Future<void> runDevelopmentMcp(String root, String version) async {
 void _result(Object id, Map<String, Object?> value) =>
     stdout.writeln(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': value}));
 
-void _error(Object? id, int code, String message) => stdout.writeln(jsonEncode({
-      'jsonrpc': '2.0',
-      'id': id,
-      'error': {'code': code, 'message': message},
-    }));
+void _error(Object? id, int code, String message) => stdout.writeln(
+  jsonEncode({
+    'jsonrpc': '2.0',
+    'id': id,
+    'error': {'code': code, 'message': message},
+  }),
+);

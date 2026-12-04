@@ -229,7 +229,7 @@ void main() {
   });
 
   test('rejects unsupported versions and paths outside the revision', () async {
-    manifest['version'] = 2;
+    manifest['version'] = 3;
     writeDocuments();
     commit();
     await expectLater(plan(), rejects('unsupported_version', manifestPath));
@@ -241,4 +241,149 @@ void main() {
         plan(revision: 'missing'), rejects('revision_unavailable', 'missing'));
     expect((await plan(revision: original))['revision'], original);
   });
+
+  test(
+    'spec-migrate-v1-v2 previews, requires matching bytes and reads old revision',
+    () async {
+      final local = File(path.join(root.path, manifestPath));
+      final reviewed = local.readAsStringSync();
+      final oldPlan = await plan();
+      Future<Map<String, Object?>> migrate({String? expect}) =>
+          migrateHarpySpec(
+            root: root.path,
+            manifestPath: manifestPath,
+            revision: original,
+            expectedPreview: expect,
+          );
+      final preview = await migrate();
+      expect(await migrate(), preview);
+      final cli = await Process.run(Platform.resolvedExecutable, [
+        '--packages=$repository/.dart_tool/package_config.json',
+        '$repository/bin/harpy.dart',
+        'spec',
+        'migrate',
+        manifestPath,
+        '--to',
+        '2',
+        '--ref',
+        original,
+      ], workingDirectory: root.path);
+      expect(cli.exitCode, 0, reason: cli.stderr.toString());
+      expect(jsonDecode(cli.stdout as String), preview);
+      expect(preview, containsPair('applied', false));
+      expect(preview, containsPair('requiresNewBaseline', true));
+      expect(
+        preview,
+        containsPair(
+          'sourceSha256',
+          (oldPlan['documents']! as Map)[manifestPath],
+        ),
+      );
+      expect(
+        preview['diff'],
+        contains(containsPair('path', '/acceptance/0/change')),
+      );
+      expect(local.readAsStringSync(), reviewed);
+      final digest = preview['previewSha256']! as String;
+      await expectLater(
+        migrate(expect: 'f' * 64),
+        rejects('migration_preview_changed', manifestPath),
+      );
+      local.writeAsStringSync('$reviewed\n');
+      await expectLater(
+        migrate(expect: digest),
+        rejects('manifest_changed', manifestPath),
+      );
+      expect(local.readAsStringSync(), '$reviewed\n');
+      local.writeAsStringSync(reviewed);
+
+      expect(await migrate(expect: digest), containsPair('applied', true));
+      expect(
+        await plan(),
+        oldPlan,
+      ); // Worktree changes do not review a new baseline.
+      expect(oldPlan, containsPair('manifestVersion', 1));
+      final upgraded = commit();
+      final newPlan = await plan();
+      expect(newPlan, containsPair('manifestVersion', 2));
+      expect(newPlan, containsPair('version', 1));
+      expect(newPlan, containsPair('revision', upgraded));
+      expect(newPlan['checks'], oldPlan['checks']);
+      expect(
+        (newPlan['documents']! as Map)[manifestPath],
+        preview['targetSha256'],
+      );
+      expect(await plan(revision: original), oldPlan);
+    },
+  );
+
+  test(
+    'version 2 binds acceptance and required coverage to each declared change',
+    () async {
+      const secondChange = 'inspect-existing-postgresql-schema';
+      write(
+        'openspec/changes/$secondChange/specs/project-cli/spec.md',
+        ticketSpec,
+      );
+      manifest['version'] = 2;
+      manifest['relatedChanges'] = [secondChange];
+      for (final entry in acceptance) {
+        entry['change'] = change;
+      }
+      final checkRegistry = registry['checks']! as Map<String, Object?>;
+      checkRegistry['second-change-check'] = {
+        'argv': ['dart', 'check.dart'],
+        'covers': [
+          {'change': secondChange, ...reference(scenario)},
+        ],
+      };
+      final required = registry['required']! as Map<String, Object?>;
+      required[secondChange] = [reference(scenario)];
+      writeDocuments();
+      commit();
+      await expectLater(
+        plan(),
+        rejects('missing_change_acceptance', secondChange),
+      );
+
+      acceptance.add({
+        'id': 'other-resource',
+        'change': secondChange,
+        ...reference(scenario),
+        'checks': ['second-change-check'],
+      });
+      writeDocuments();
+      commit();
+      final resolved = await plan();
+      expect(resolved, containsPair('relatedChanges', [secondChange]));
+      expect(
+        resolved['acceptance'],
+        contains(containsPair('change', secondChange)),
+      );
+
+      acceptance.last['checks'] = ['ticket-http'];
+      writeDocuments();
+      commit();
+      await expectLater(
+        plan(),
+        rejects('check_scope_mismatch', 'other-resource:ticket-http'),
+      );
+    },
+  );
+
+  test(
+    'migration preserves unknown manifest data for explicit review',
+    () async {
+      manifest['draftNotes'] = 'retain me';
+      writeDocuments();
+      commit();
+      final source = File(path.join(root.path, manifestPath));
+      final before = source.readAsStringSync();
+      await expectLater(
+        migrateHarpySpec(root: root.path, manifestPath: manifestPath),
+        rejects('unknown_field', '$manifestPath:draftNotes'),
+      );
+      expect(source.readAsStringSync(), before);
+    },
+  );
 }

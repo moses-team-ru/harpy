@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:harpy/src/cli/harpy_context.dart';
+import 'package:harpy/src/cli/skill_manifest.dart';
 import 'package:harpy/src/cli/startup_mark.dart';
 import 'package:harpy/src/cli/workspace/agent_session.dart';
 import 'package:harpy/src/cli/workspace/local_verification.dart';
@@ -11,6 +12,7 @@ import 'package:harpy/src/cli/workspace/workspace_data.dart';
 import 'package:harpy/src/cli/workspace/workspace_database.dart';
 import 'package:harpy/src/cli/workspace/workspace_settings.dart';
 import 'package:harpy/src/cli/workspace/workspace_tasks.dart';
+import 'package:harpy/src/runs/run_store.dart';
 import 'package:path/path.dart' as path;
 
 part 'workspace_screen.dart';
@@ -57,6 +59,7 @@ enum _SlashCommand {
   newSession('/new'),
   verify('/verify'),
   checks('/checks'),
+  runs('/runs'),
   refresh('/refresh'),
   quit('/quit'),
   help('/help');
@@ -1090,7 +1093,11 @@ class _TerminalWorkspace {
           );
         } else if (value == 'auto' || harpySkill(value) != null) {
           _project.selectedSkill = value == 'auto' ? null : value;
-          _notice = 'Harpy skill · $value';
+          final skill = inspectBundledSkill(_project.root, value, version);
+          final status = skill?['status'];
+          _notice =
+              'Harpy skill · $value'
+              '${status == null || status == 'missing' || status == 'current' ? '' : ' · workspace copy: $status'}';
           _saveSetting(_project, 'skill', _project.selectedSkill);
           _clearPreview();
         } else {
@@ -1119,6 +1126,7 @@ class _TerminalWorkspace {
       case _SlashCommand.draft:
         _project.composer = _TextInput(_project.draft);
         _clearPreview();
+        _focus(_Panel.composer);
       case _SlashCommand.clear:
         _project
           ..draft = ''
@@ -1155,13 +1163,15 @@ class _TerminalWorkspace {
         } else {
           _show('Local checks', formatLocalChecks(checks));
         }
+      case _SlashCommand.runs:
+        _showRunEvidence(value);
       case _SlashCommand.refresh:
         await _refresh(_project);
         _notice = 'Workspace refreshed';
       case _SlashCommand.quit:
         _exit();
       case _SlashCommand.help:
-        _showHelp();
+        _openPalette();
       case null:
         _notice = 'Unknown command. Type /help.';
     }
@@ -1865,6 +1875,7 @@ class _TerminalWorkspace {
         harpySkillCatalog,
         if (selectedSkill != null) ...[
           'Selected Harpy workflow · $selectedSkill',
+          'Installed skill manifest: ${jsonEncode(bundledSkillManifest(selectedSkill, version))}',
           harpySkill(selectedSkill)!,
         ] else if (agent.executable != 'codex')
           harpySkillReference,
@@ -2040,23 +2051,84 @@ class _TerminalWorkspace {
     }
   }
 
-  List<_Command> get _commands => [
-    for (final panel in _Panel.values)
-      (label: 'Open ${_panelName(panel)}', run: () => _focus(panel)),
-    (label: 'Run local checks', run: () => unawaited(_verify(_project))),
-    (label: 'Open candidate', run: () => unawaited(_command('/candidate'))),
-    (label: 'Stop agent', run: () => _stopAgent(_project)),
-    (label: 'Add task', run: () => _prepare('/add ')),
-    (label: 'Find a file', run: () => _prepare('/find ')),
-    (label: 'Register project', run: () => _prepare('/project ')),
-    (label: 'Show keyboard help', run: _showHelp),
-  ];
+  static const _commandGroups = {
+    'Workspace': [
+      (_SlashCommand.project, '', 'Switch workspace'),
+      (_SlashCommand.project, '<directory>', 'Register a workspace'),
+      (_SlashCommand.worktrees, '', 'List linked worktrees'),
+      (_SlashCommand.find, '<name>', 'Search project files'),
+      (_SlashCommand.files, '', 'Open project files'),
+      (_SlashCommand.git, '', 'Open Git changes'),
+      (_SlashCommand.refresh, '', 'Refresh the workspace'),
+    ],
+    'Chat and agents': [
+      (_SlashCommand.agents, '', 'Choose an agent profile'),
+      (_SlashCommand.skill, '', 'List workflows'),
+      (_SlashCommand.skill, '<name|auto>', 'Select a workflow'),
+      (_SlashCommand.stop, '', 'Stop the active turn'),
+      (_SlashCommand.candidate, '', 'Open the candidate workspace'),
+      (_SlashCommand.newSession, '', 'Start a new session'),
+      (_SlashCommand.draft, '', 'Edit the local draft'),
+      (_SlashCommand.clear, '', 'Clear the local draft'),
+    ],
+    'Board and checks': [
+      (_SlashCommand.board, '', 'Open the task board'),
+      (_SlashCommand.add, '<title>', 'Add a task'),
+      (_SlashCommand.taskSpec, '<path>', 'Link a Markdown spec'),
+      (_SlashCommand.taskRun, '', 'Run the selected task'),
+      (_SlashCommand.verify, '', 'Run local checks'),
+      (_SlashCommand.checks, '', 'View the last check results'),
+      (_SlashCommand.runs, '', 'List verified runs'),
+      (_SlashCommand.runs, '<id>', 'Inspect run evidence'),
+    ],
+    'Database': [
+      (_SlashCommand.db, '', 'Open the database inspector'),
+      (_SlashCommand.connect, '<engine> <source>', 'Connect to a database'),
+      (_SlashCommand.forgetDb, '<path|ENV>', 'Forget a saved connection'),
+    ],
+    'Help and exit': [(_SlashCommand.quit, '', 'Quit Harpy')],
+  };
 
   List<_Command> get _filteredCommands {
-    final query = _paletteQuery.toLowerCase();
-    return _commands
-        .where((command) => command.label.toLowerCase().contains(query))
-        .toList();
+    final query = _paletteQuery.trim().toLowerCase();
+    return [
+      for (final entry in _commandGroups.entries)
+        for (final (command, arguments, description) in entry.value)
+          if ('${command.text} $arguments $description ${entry.key}'
+              .toLowerCase()
+              .contains(query))
+            (
+              group: entry.key,
+              syntax: arguments.isEmpty
+                  ? command.text
+                  : '${command.text} $arguments',
+              description: description,
+              run: () {
+                if (arguments.isEmpty) {
+                  unawaited(_command(command.text).whenComplete(_draw));
+                } else {
+                  _prepare('${command.text} ');
+                }
+              },
+            ),
+      for (final (syntax, description, action) in [
+        ('Chat', 'Open Chat', () => _focus(_Panel.composer)),
+        ('Query', 'Open the query editor', () => _focus(_Panel.query)),
+        ('Ctrl-G', 'Show keyboard shortcuts', () => _helpOpen = true),
+      ])
+        if ('$syntax $description'.toLowerCase().contains(query))
+          (
+            group: 'Views and shortcuts',
+            syntax: syntax,
+            description: description,
+            run: action,
+          ),
+    ];
+  }
+
+  void _runPaletteCommand(_Command command) {
+    _paletteOpen = false;
+    command.run();
   }
 
   void _paletteKey(String key) {
@@ -2075,8 +2147,9 @@ class _TerminalWorkspace {
       case '\r':
       case '\n':
         if (options.isNotEmpty) {
-          _paletteOpen = false;
-          options[_paletteCursor.clamp(0, options.length - 1)].run();
+          _runPaletteCommand(
+            options[_paletteCursor.clamp(0, options.length - 1)],
+          );
         }
       case '\x7f':
       case '\b':
@@ -2127,37 +2200,36 @@ class _TerminalWorkspace {
     }
   }
 
-  void _showHelp() => _show('Workspace commands', '''
-Tab / Shift-Tab          Move between panels
-Ctrl-P                   Search commands
-Ctrl-O / Ctrl-F          Projects / find a file
-Mouse                    Click tabs or entries, scroll panels
-Arrow keys / Enter       Select and open an item
-Left arrow               Parent directory in Files
-a                        Attach a selected file to the local draft
-Esc                      Close preview
-Ctrl-T                   Switch between the Git diff and file preview
-Ctrl-R                   Refresh   Ctrl-D Quit
-
-/project <directory>    Register and open a workspace
-/worktrees              List linked Git worktrees
-/find <name>            Search project file names
-/agents /board          Choose Local or an agent, or open the task board
-/skill [name|auto]       View or select a Harpy workflow
-/verify /checks         Run local checks or show the last result
-/stop /candidate /new   Stop a turn, open worktree, or start a new session
-/add <title>             Create a local task
-/task-spec <path>        Link a Markdown specification to the selected card
-/task-run                Start a fresh turn for the selected card
-Tab                      Complete a slash command or supported argument
-Board: n / e / s / r     New card / edit / edit spec file / run
-Board: [ / ]             Move stage
-Card editor: ↑↓          Change field   Enter Save   Esc Cancel
-Spec file: Tab           Complete a project Markdown path
-Ctrl-G                   Show contextual shortcuts
-/files  /git  /db        Focus an inspector
-/connect sqlite <path>   Open an existing SQLite file
-/connect postgres|mysql|mongo|redis <ENV>   Inspect using a URI from an environment variable
-/forget-db <path|ENV>    Remove a saved database reference
-/draft  /clear          Edit or clear the local draft''');
+  void _showRunEvidence(String id) {
+    try {
+      final store = RunStore();
+      try {
+        if (id.isEmpty) {
+          final records = store.list(_project.root);
+          _show(
+            'Verified runs',
+            records.isEmpty
+                ? 'No verified runs recorded for this workspace.'
+                : [
+                    'Use /runs <id> to view evidence.',
+                    for (final record in records)
+                      "${record['run']}  ${record['outcome'] ?? 'pending'}  ${record['verdict'] ?? ''}",
+                  ].join('\n'),
+          );
+        } else {
+          final record = store.inspect(_project.root, id);
+          _show(
+            'Run evidence',
+            record == null
+                ? 'Run unavailable in this workspace.'
+                : const JsonEncoder.withIndent('  ').convert(record),
+          );
+        }
+      } finally {
+        store.close();
+      }
+    } on Object {
+      _notice = 'Unable to open verified run evidence';
+    }
+  }
 }

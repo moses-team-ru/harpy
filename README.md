@@ -838,10 +838,13 @@ void main() {
 Launch `harpy` from a project directory. Use Tab to switch views, arrow keys
 to navigate, and Enter to open the selected item. Click tabs and entries or
 scroll through the active section with the mouse. See keyboard shortcuts under
-the inspector, or press Ctrl-G to open them in the main pane. Ctrl-P opens the
-command palette. Ctrl-D exits. Harpy stores registered projects, selected profiles,
-the chosen Git or Database pane, and database references in the local state
-directory. Set `HARPY_STATE_DIR` to override its location.
+the inspector, or press Ctrl-G to open them in the main pane. Ctrl-P or `/help`
+opens the command palette. Type to filter by command or description, then
+click an entry or press Enter. Commands that need arguments open in the
+composer, where Tab offers completions. Ctrl-D exits. Harpy stores registered
+projects, selected profiles, the chosen Git or Database pane, and database
+references in the local state directory. Set `HARPY_STATE_DIR` to override its
+location.
 
 In the composer, Tab completes slash commands and supported arguments, including
 skill names and paths for `/task-spec`, `/find`, `/project`, and `/connect sqlite`.
@@ -861,7 +864,8 @@ open workspace.
   from a separate Git checkout of the workspace's current commit. The chat
   labels your messages, agent replies, and system diagnostics. The current
   agent operation appears below the visible messages. Use the
-  composer buttons or Enter to submit, and Page Up and Page Down to read history.
+  composer buttons or Enter to submit. Use the arrow keys or Page Up and
+  Page Down to read history.
   Use `/stop` to cancel, `/candidate` to open the checkout, and `/new` to start
   a new conversation. Codex supports editing in its workspace sandbox.
   Claude Code, MiMo Code, and OpenCode run with tool access disabled.
@@ -884,8 +888,9 @@ open workspace.
 - **Skills** cover setup, HTTP resources, data, and verification. Use
   `/skill` to list workflows, `/skill resource` to pin a workflow to the
   workspace, or `/skill auto` to let the profile choose. The CLI exposes
-  the same instructions through `harpy skill <name>`. The canonical
-  references are in [Harpy Development](skills/harpy-development/SKILL.md).
+  the same instructions through `harpy skill <name>`. Add `--json` to see the
+  installed digest and workspace copy status, or `--preview` to inspect the
+  proposed content. The canonical references are in [Harpy Development](skills/harpy-development/SKILL.md).
 - **Database** discovers SQLite files and offers read-only query previews for
   SQLite, PostgreSQL, MySQL, MongoDB, and Redis. Choose an engine to open the
   connection helper. Harpy remembers the file path or the environment
@@ -900,7 +905,11 @@ open workspace.
 - **Terminal colors** distinguish file types, Git statuses, board columns,
   and feedback. Set `NO_COLOR=1` to use text markers and labels alone.
 - **`/verify`** runs Dart analysis and tests in the open workspace.
-  Use `/checks` to reopen the results.
+  Use `/checks` to reopen the results. Use `/runs [id]` to inspect recorded
+  harness outcomes and evidence or `harpy runs list` from the shell.
+
+See [Framework runtime](doc/framework-runtime.md) for typed contracts, browser
+forms, jobs, OAuth-protected MCP, and the verified run workflow.
 
 The shell provides offline project metadata and verification results,
 including machine-readable output for scripts.

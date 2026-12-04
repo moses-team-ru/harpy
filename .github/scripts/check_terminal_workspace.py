@@ -497,6 +497,18 @@ else:
         click(None, '^P Commands', 'COMMAND PALETTE', 'Search commands')
         send(b'git\r', '[Git]', 'tracked.txt')
         send(b'\x1b', '[Task]', 'Draft a task')
+        offset = len(transcript)
+        send(b'/help\r', 'COMMAND PALETTE', 'WORKSPACE', '/project')
+        if 'NO_COLOR' not in env:
+            assert b'\x1b[38;2;135;192;255m\x1b[1m' in transcript[offset:]
+        send(b'/files', 'Search commands: /files', 'Open project files')
+        click(None, 'Open project files', '[Project]', 'PROJECT FILES')
+        send(b'\x1b', '[Task]', 'Draft a task')
+        send(b'/help\r', 'COMMAND PALETTE')
+        send(b'/find', 'Search commands: /find', 'Search project files')
+        click(None, '/find <name>', '› /find ')
+        assert not any('COMMAND PALETTE' in line for line in frame_rows)
+        send(b'\x15', 'Draft a task')
         size(20, 38)
         proc.send_signal(signal.SIGWINCH)
         until('[Task]', 'Draft a task')
@@ -588,6 +600,7 @@ else:
         until('Restored Codex', 'Skill resource', 'Send a task', 'second-project', 'external schema')
         send(b'/agents\r', 'Codex  ·  Available  [Selected]')
         send(b'\x1b[A\r', 'Local mode · /verify runs checks')
+        send(b'\x1b/runs\r', 'Verified runs', 'No verified runs recorded for this workspace.')
         quit_cli()
         proc = launch()
         until('Draft a task', 'external schema', 'second-project')
@@ -610,11 +623,15 @@ else:
         {'jsonrpc': '2.0', 'id': 7, 'method': 'tools/call', 'params': {'name':'harpy_project', 'arguments':{'path':str(other)}}},
         {'jsonrpc': '2.0', 'id': 8, 'method': 'tools/call', 'params': {'name':'read_file'}},
         {'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name':'harpy_skill', 'arguments':{'name':'checks'}}},
+        {'jsonrpc': '2.0', 'id': 10, 'method': 'resources/read', 'params': {'uri':'harpy://development/project'}},
+        {'jsonrpc': '2.0', 'id': 11, 'method': 'resources/read', 'params': {'uri':'file:///private/fixture'}},
+        {'jsonrpc': '2.0', 'id': 12, 'method': 'prompts/get', 'params': {'name':'harpy_review'}},
     ]
     command = json.loads((Path(temp) / 'harpy-mcp-command.json').read_text())
     mcp = subprocess.run(command, input=''.join(json.dumps(r) + '\n' for r in requests),
                          check=True, capture_output=True, text=True, timeout=20, cwd=project)
-    hello, tools, project_result, invalid, skill, invalid_skill, absolute, unknown, checks_skill = [
+    (hello, tools, project_result, invalid, skill, invalid_skill, absolute, unknown,
+     checks_skill, resource, invalid_resource, prompt) = [
         json.loads(line) for line in mcp.stdout.splitlines()
     ]
     assert hello['result']['protocolVersion'] == '2025-11-25'
@@ -625,11 +642,19 @@ else:
     )
     assert checks_cli.stdout == checks_skill['result']['content'][0]['text']
     assert 'harpy spec plan <manifest>' in checks_cli.stdout
+    skill_metadata = subprocess.run(
+        [*cli, 'skill', 'checks', '--json'], cwd=project, check=True, capture_output=True,
+        text=True, timeout=20,
+    )
+    assert json.loads(skill_metadata.stdout) == checks_skill['result']['structuredContent']
+    assert invalid_resource['error']['code'] == -32602
+    assert prompt['result']['messages'][0]['role'] == 'user'
     inspection = subprocess.run(
         [*cli, 'inspect', '--json'], cwd=project, check=True, capture_output=True, text=True, timeout=20,
     )
     facts = json.loads(inspection.stdout)
     assert facts == json.loads(project_result['result']['content'][0]['text'])
+    assert facts == json.loads(resource['result']['contents'][0]['text'])
     assert facts['kind'] == 'Harpy application' and facts['schemaVersion'] == 1
     assert facts['diagnostics'] == ['entrypoint_unavailable']
     assert facts['routes']['availability'] == 'partial'

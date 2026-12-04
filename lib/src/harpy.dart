@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:harpy/src/application/browser_forms.dart';
+import 'package:harpy/src/application/browser_identity.dart';
+import 'package:harpy/src/application/operation_http.dart';
 import 'package:harpy/src/config/configuration.dart';
 import 'package:harpy/src/database/database.dart';
 import 'package:harpy/src/middleware/auth_middleware.dart';
@@ -24,6 +27,7 @@ class Harpy {
   Harpy({Configuration? config})
       : _config = config ?? Configuration.fromEnvironment();
   final Router _router = Router();
+  final HttpOperationRegistry _operations = HttpOperationRegistry();
   final Talker _talker = Talker();
   final List<shelf.Middleware> _globalMiddlewares = [];
   final Configuration _config;
@@ -154,6 +158,26 @@ class Harpy {
       _database = null;
     }
   }
+
+  /// Registers a declared HTTP operation on this application's router.
+  void operation<I, O>(HttpOperationBinding<I, O> binding) =>
+      _operations.register(_router, binding);
+
+  /// Registers a declared browser edit form on this application's router.
+  void operationForm<I, O>(BrowserOperationForm<I, O> form) =>
+      form.register(_router);
+
+  /// Registers a configured OIDC browser sign-in and protected logout.
+  void browserIdentity(BrowserIdentityRoutes identity) =>
+      identity.register(_router);
+
+  /// Declared HTTP operation bindings available for contract projection.
+  List<HttpOperationBinding<Object?, Object?>> get operations =>
+      _operations.bindings;
+
+  /// Reports routes that are callable but have no declared JSON contract.
+  List<Map<String, Object?>> get undocumentedRoutes =>
+      _operations.undocumentedRoutes(_router);
 
   // Route methods
 

@@ -2,6 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:harpy/src/cli/workspace/workspace_data.dart';
+import 'package:harpy/src/security/unique_json.dart';
+import 'package:path/path.dart' as path;
+
+part 'harpy_spec_migration.dart';
 
 const _registryPath = 'harpy.checks.json';
 const _maxDocumentBytes = 256 * 1024;
@@ -25,10 +30,26 @@ Future<Map<String, Object?>> resolveHarpySpec({
   required String root,
   required String manifestPath,
   String revision = 'HEAD',
+}) async => (await _resolveHarpySpec(root, manifestPath, revision)).plan;
+
+typedef _ResolvedSpec = ({
+  Map<String, Object?> plan,
+  Map<String, Object?> manifest,
+});
+
+Future<_ResolvedSpec> _resolveHarpySpec(
+  String root,
+  String manifestPath,
+  String revision, {
+  String? replacement,
 }) async {
   _checkPath(manifestPath);
-  final base = await _git(root,
-      ['rev-parse', '--verify', '--end-of-options', '$revision^{commit}']);
+  final base = await _git(root, [
+    'rev-parse',
+    '--verify',
+    '--end-of-options',
+    '$revision^{commit}',
+  ]);
   final commit = base?.trim();
   if (commit == null || !_commit.hasMatch(commit)) {
     throw HarpySpecException('revision_unavailable', revision);
@@ -36,16 +57,23 @@ Future<Map<String, Object?>> resolveHarpySpec({
   final documents = <String, String>{};
 
   Future<String> read(String filename) async {
-    final listing = await _git(
-        root, ['ls-tree', '-z', commit, '--', ':(literal)$filename']);
-    final entry = RegExp(r'^(100644|100755) blob ([a-f0-9]+)\t([^\x00]+)\x00$')
-        .firstMatch(listing ?? '');
+    final listing = await _git(root, [
+      'ls-tree',
+      '-z',
+      commit,
+      '--',
+      ':(literal)$filename',
+    ]);
+    final entry = RegExp(
+      r'^(100644|100755) blob ([a-f0-9]+)\t([^\x00]+)\x00$',
+    ).firstMatch(listing ?? '');
     if (entry == null || entry.group(3) != filename) {
       throw HarpySpecException('document_unavailable', filename);
     }
     final object = entry.group(2)!;
     final size = int.tryParse(
-        (await _git(root, ['cat-file', '-s', object]))?.trim() ?? '');
+      (await _git(root, ['cat-file', '-s', object]))?.trim() ?? '',
+    );
     if (size == null || size > _maxDocumentBytes) {
       throw HarpySpecException('document_size_invalid', filename);
     }
@@ -61,13 +89,34 @@ Future<Map<String, Object?>> resolveHarpySpec({
     }
   }
 
-  final manifest = _jsonObject(await read(manifestPath), manifestPath);
+  final source = await read(manifestPath);
+  if (replacement != null) {
+    final bytes = utf8.encode(replacement);
+    if (bytes.length > _maxDocumentBytes) {
+      throw HarpySpecException('document_size_invalid', manifestPath);
+    }
+    documents[manifestPath] = sha256.convert(bytes).toString();
+  }
+  final manifest = _jsonObject(replacement ?? source, manifestPath);
   final registry = _jsonObject(await read(_registryPath), _registryPath);
-  _version(manifest, manifestPath);
+  final manifestVersion = _version(manifest, manifestPath, supported: {1, 2});
   _version(registry, _registryPath);
-  _keys(manifest, {'version', 'change', 'policy', 'acceptance'}, manifestPath);
+  _keys(manifest, {
+    'version',
+    'change',
+    'policy',
+    'acceptance',
+    if (manifestVersion == 2) 'relatedChanges',
+  }, manifestPath);
   _keys(registry, {'version', 'policies', 'checks', 'required'}, _registryPath);
   final change = _id(manifest['change'], 'change');
+  final relatedChanges = manifestVersion == 2
+      ? _ids(manifest['relatedChanges'], 'relatedChanges')
+      : const <String>[];
+  if (relatedChanges.contains(change)) {
+    throw HarpySpecException('duplicate_identifier', 'relatedChanges:$change');
+  }
+  final changes = {change, ...relatedChanges};
   final policy = _id(manifest['policy'], 'policy');
   final policies = registry['policies'];
   if (policies is! Map<String, Object?>) {
@@ -94,6 +143,7 @@ Future<Map<String, Object?>> resolveHarpySpec({
 
   final specifications = <String, Set<(String, String)>>{};
   final scenarioIds = <String>{};
+  final coveredChanges = <String>{};
   final selectedReferences = <(String, String, String)>{};
   final scenarios = <Map<String, Object?>>[];
   final usedChecks = <String, List<String>>{};
@@ -105,11 +155,25 @@ Future<Map<String, Object?>> resolveHarpySpec({
     if (!scenarioIds.add(id)) {
       throw HarpySpecException('duplicate_scenario', id);
     }
-    _keys(
-        record, {'id', 'capability', 'requirement', 'scenario', 'checks'}, id);
-    final (specPath, requirement, scenario) = _reference(record, change, id);
-    final references =
-        specifications[specPath] ??= _readHeadings(await read(specPath));
+    _keys(record, {
+      'id',
+      'capability',
+      'requirement',
+      'scenario',
+      'checks',
+      if (manifestVersion == 2) 'change',
+    }, id);
+    final scope = manifestVersion == 1
+        ? change
+        : _id(record['change'], '$id.change');
+    if (!changes.contains(scope)) {
+      throw HarpySpecException('undeclared_change', '$id:$scope');
+    }
+    coveredChanges.add(scope);
+    final (specPath, requirement, scenario) = _reference(record, scope, id);
+    final references = specifications[specPath] ??= _readHeadings(
+      await read(specPath),
+    );
     if (!references.contains((requirement, scenario))) {
       throw HarpySpecException('unknown_scenario', id);
     }
@@ -141,24 +205,35 @@ Future<Map<String, Object?>> resolveHarpySpec({
     }
     scenarios.add({
       'id': id,
+      if (manifestVersion == 2) 'change': scope,
       'specification': specPath,
       'requirement': requirement,
       'scenario': scenario,
       'checks': checks,
     });
   }
-  _checkCoverage(registry, change, selectedReferences);
+  for (final scope in changes) {
+    if (!coveredChanges.contains(scope)) {
+      throw HarpySpecException('missing_change_acceptance', scope);
+    }
+    _checkCoverage(registry, scope, selectedReferences);
+  }
 
-  return {
-    'version': 1,
-    'revision': commit,
-    'change': change,
-    'policy': policy,
-    'permissions': settings,
-    'acceptance': scenarios,
-    'checks': usedChecks,
-    'documents': documents,
-  };
+  return (
+    manifest: manifest,
+    plan: {
+      'version': 1,
+      'manifestVersion': manifestVersion,
+      'revision': commit,
+      'change': change,
+      if (manifestVersion == 2) 'relatedChanges': relatedChanges,
+      'policy': policy,
+      'permissions': settings,
+      'acceptance': scenarios,
+      'checks': usedChecks,
+      'documents': documents,
+    },
+  );
 }
 
 bool _covers(
@@ -244,6 +319,7 @@ void _checkPath(String filename) {
 
 Map<String, Object?> _jsonObject(String source, String name) {
   try {
+    requireUniqueJsonKeys(source);
     final result = jsonDecode(source);
     if (result is Map<String, Object?>) return result;
   } on FormatException {
@@ -252,10 +328,16 @@ Map<String, Object?> _jsonObject(String source, String name) {
   throw HarpySpecException('invalid_json', name);
 }
 
-void _version(Map<String, Object?> object, String name) {
-  if (object['version'] is! int || object['version'] != 1) {
+int _version(
+  Map<String, Object?> object,
+  String name, {
+  Set<int> supported = const {1},
+}) {
+  final value = object['version'];
+  if (value is! int || !supported.contains(value)) {
     throw HarpySpecException('unsupported_version', name);
   }
+  return value;
 }
 
 void _keys(Map<String, Object?> object, Set<String> allowed, String name) {

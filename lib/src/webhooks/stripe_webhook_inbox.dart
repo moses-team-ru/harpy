@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:harpy/src/http/request.dart';
 import 'package:harpy/src/http/response.dart';
+import 'package:harpy/src/work/durable_work.dart';
+import 'package:harpy/src/work/work_store_values.dart';
 import 'package:shelf/shelf.dart' as shelf;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -92,28 +94,148 @@ class StripeWebhookInbox {
   static final _digits = RegExp(r'^[0-9]{1,12}$');
   static final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
   static final _eventId = RegExp(r'^evt_[A-Za-z0-9_]{1,124}$');
+  static const _operation = 'stripe.webhook';
+  static const _jobVersion = 1;
 
   /// Creates the inbox table and pending-delivery index.
   void initialize() {
     _withDatabase((db) {
-      db
-        ..execute('''
+      db.execute('BEGIN IMMEDIATE');
+      try {
+        db.execute('''
         CREATE TABLE IF NOT EXISTS _harpy_stripe_inbox (
           account TEXT NOT NULL,
           event_id TEXT NOT NULL,
           payload BLOB,
           received_at INTEGER NOT NULL,
           processed_at INTEGER,
+          queued_job_id TEXT,
           PRIMARY KEY (account, event_id),
           CHECK ((processed_at IS NULL) = (payload IS NOT NULL))
         )
-      ''')
-        ..execute('''
-        CREATE INDEX IF NOT EXISTS _harpy_stripe_pending
-        ON _harpy_stripe_inbox(account, received_at, event_id)
-        WHERE processed_at IS NULL
-      ''');
+        ''');
+        final columns = db.select('PRAGMA table_info(_harpy_stripe_inbox)');
+        if (!columns.any((column) => column['name'] == 'queued_job_id')) {
+          db.execute(
+            'ALTER TABLE _harpy_stripe_inbox ADD COLUMN queued_job_id TEXT',
+          );
+        }
+        db
+          ..execute('''
+          CREATE INDEX IF NOT EXISTS _harpy_stripe_pending
+          ON _harpy_stripe_inbox(account, received_at, event_id)
+          WHERE processed_at IS NULL
+          ''')
+          ..execute('COMMIT');
+      } on Object {
+        db.execute('ROLLBACK');
+        rethrow;
+      }
     });
+  }
+
+  /// The trusted queue definition for an existing verified Stripe receipt.
+  static DurableJobDefinition get durableJobDefinition => DurableJobDefinition(
+    operation: _operation,
+    version: _jobVersion,
+    validate: (payload) =>
+        payload.length == 1 &&
+        switch (payload['eventId']) {
+          final String eventId => _eventId.hasMatch(eventId),
+          _ => false,
+        },
+  );
+
+  /// Atomically places the next undelivered receipt in the local queue.
+  ///
+  /// The queue and inbox use the same SQLite file and are initialized before
+  /// dispatch. A restart can continue with any receipt still awaiting dispatch.
+  DurableJobSnapshot? dispatchNext(DurableWorkQueue queue) {
+    _requireQueue(queue);
+    return queue.transaction((transaction) {
+      final db = transaction.database;
+      final row = db
+          .select(
+            '''
+        SELECT event_id FROM _harpy_stripe_inbox
+        WHERE account = ? AND processed_at IS NULL AND queued_job_id IS NULL
+        ORDER BY received_at, event_id LIMIT 1
+        ''',
+            [_account],
+          )
+          .firstOrNull;
+      if (row == null) return null;
+      final eventId = row['event_id']! as String;
+      final job = transaction.enqueue(
+        tenantId: _account,
+        operation: _operation,
+        version: _jobVersion,
+        payload: {'eventId': eventId},
+        deduplicationKey: eventId,
+      );
+      db.execute(
+        '''
+        UPDATE _harpy_stripe_inbox SET queued_job_id = ?
+        WHERE account = ? AND event_id = ?
+        ''',
+        [job.id, _account, eventId],
+      );
+      return job;
+    });
+  }
+
+  /// Claims a queued receipt for this endpoint account.
+  DurableJobLease? claimQueued(DurableWorkQueue queue) {
+    _requireQueue(queue);
+    return queue.claim(operation: _operation, tenantId: _account);
+  }
+
+  /// Applies a queued event, completion, and any local outbox entries together.
+  ///
+  /// Return synchronously from [apply]. Transaction callbacks must complete
+  /// before the receipt and local effect can commit.
+  DurableJobSnapshot processQueued(
+    DurableWorkQueue queue,
+    DurableJobLease lease,
+    FutureOr<void> Function(
+      StripeWebhookEvent event,
+      DurableWorkTransaction transaction,
+    )
+    apply,
+  ) {
+    _requireQueue(queue);
+    final eventId = lease.payload['eventId'];
+    if (lease.job.tenantId != _account ||
+        lease.job.operation != _operation ||
+        eventId is! String) {
+      throw const DurableWorkException(DurableWorkErrorCode.leaseLost);
+    }
+    return queue.completeLocal(lease, (transaction) {
+      final db = transaction.database;
+      final row = db
+          .select(
+            '''
+        SELECT payload FROM _harpy_stripe_inbox
+        WHERE account = ? AND event_id = ? AND queued_job_id = ?
+        ''',
+            [_account, eventId, lease.job.id],
+          )
+          .firstOrNull;
+      if (row == null) {
+        throw const DurableWorkException(DurableWorkErrorCode.leaseLost);
+      }
+      if (row['payload'] case final Uint8List body) {
+        requireSynchronousWork(apply(_decode(body), transaction));
+        _completeReceipt(db, eventId);
+      }
+      return null;
+    });
+  }
+
+  void _requireQueue(DurableWorkQueue queue) {
+    if (queue.databasePath != _databasePath) {
+      throw ArgumentError('The Stripe inbox and queue must use the same file.');
+    }
   }
 
   /// Receives a Stripe webhook and acknowledges after its receipt commits.
@@ -178,7 +300,7 @@ class StripeWebhookInbox {
             .select(
               '''
           SELECT payload FROM _harpy_stripe_inbox
-          WHERE account = ? AND processed_at IS NULL
+          WHERE account = ? AND processed_at IS NULL AND queued_job_id IS NULL
           ORDER BY received_at, event_id LIMIT 1
         ''',
               [_account],
@@ -187,13 +309,7 @@ class StripeWebhookInbox {
         if (row != null) {
           final event = _decode(row['payload']! as Uint8List);
           await apply(event, db);
-          db.execute(
-            '''
-            UPDATE _harpy_stripe_inbox SET processed_at = ?, payload = NULL
-            WHERE account = ? AND event_id = ?
-          ''',
-            [_clock().millisecondsSinceEpoch, _account, event.id],
-          );
+          _completeReceipt(db, event.id);
         }
         db.execute('COMMIT');
         return row != null;
@@ -208,6 +324,16 @@ class StripeWebhookInbox {
     } finally {
       db.close();
     }
+  }
+
+  void _completeReceipt(sqlite.Database db, String eventId) {
+    db.execute(
+      '''
+      UPDATE _harpy_stripe_inbox SET processed_at = ?, payload = NULL
+      WHERE account = ? AND event_id = ?
+      ''',
+      [_clock().millisecondsSinceEpoch, _account, eventId],
+    );
   }
 
   Future<Uint8List> _readBody(Request request) async {
@@ -299,9 +425,9 @@ class StripeWebhookInbox {
       final db = sqlite.sqlite3.open(_databasePath);
       try {
         db
+          ..execute('PRAGMA busy_timeout = 1000')
           ..execute('PRAGMA foreign_keys = ON')
-          ..execute('PRAGMA synchronous = FULL')
-          ..execute('PRAGMA busy_timeout = 1000');
+          ..execute('PRAGMA synchronous = FULL');
         return db;
       } on Object {
         db.close();
